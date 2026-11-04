@@ -3,11 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
-type SaleItem = {
-  variant_id: string;
-  quantity: number;
-};
-
+type SaleItem = { variant_id: string; quantity: number };
 type Payment = {
   method: "cash" | "card" | "transfer" | "other";
   amount: number;
@@ -21,25 +17,26 @@ type ProcessSaleInput = {
   payments: Payment[];
   discount: number;
   idempotency_key: string;
-  cash_session_id?: string | null;
 };
 
 export async function processSale(input: ProcessSaleInput) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "No autenticado" };
-
   if (!input.items.length) return { error: "El carrito está vacío" };
   if (!input.payments.length) return { error: "Agrega al menos un pago" };
 
   const totalPaid = input.payments.reduce((s, p) => s + p.amount, 0);
 
+  const { data: openSession } = await supabase
+    .from("cash_sessions")
+    .select("id")
+    .eq("status", "open")
+    .maybeSingle();
+
   const { data, error } = await supabase.rpc("process_sale", {
     p_user_id: user.id,
-    p_cash_session_id: input.cash_session_id ?? null,
+    p_cash_session_id: openSession?.id ?? null,
     p_items: input.items,
     p_payments: input.payments,
     p_discount: input.discount,
@@ -47,9 +44,7 @@ export async function processSale(input: ProcessSaleInput) {
     p_notes: null,
   });
 
-  if (error) {
-    return { error: error.message };
-  }
+  if (error) return { error: error.message };
 
   const result = data as {
     success: boolean;
@@ -61,20 +56,9 @@ export async function processSale(input: ProcessSaleInput) {
     duplicate?: boolean;
   };
 
-  if (!result.success) {
-    return { error: "No se pudo procesar la venta" };
-  }
+  if (!result.success) return { error: "No se pudo procesar la venta" };
+  if (result.duplicate) return { success: true, saleId: result.sale_id, duplicate: true };
 
-  // Si es duplicada (idempotencia), devolver los datos tal cual
-  if (result.duplicate) {
-    return {
-      success: true,
-      saleId: result.sale_id,
-      duplicate: true,
-    };
-  }
-
-  // Obtener detalles completos del ticket
   const { data: saleData } = await supabase
     .from("sales")
     .select(`
@@ -87,6 +71,7 @@ export async function processSale(input: ProcessSaleInput) {
 
   revalidatePath("/pos");
   revalidatePath("/productos");
+  revalidatePath("/caja");
 
   return {
     success: true,
