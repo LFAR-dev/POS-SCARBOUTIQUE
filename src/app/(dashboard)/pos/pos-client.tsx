@@ -1,4 +1,5 @@
 "use client";
+import { playScanSound, playSaleSound } from "@/lib/sounds";
 
 import { useState, useMemo } from "react";
 import {
@@ -64,6 +65,7 @@ export function PosClient({ variants }: Props) {
   }, [query, variants]);
 
   function handleAdd(v: Variant) {
+    playScanSound();
     const primaryImage = v.products.product_images.find((i) => i.is_primary);
     const imageUrl = primaryImage?.storage_path ?? v.products.product_images[0]?.storage_path;
     addItem({
@@ -80,6 +82,7 @@ export function PosClient({ variants }: Props) {
   }
 
   function handleScan(code: string) {
+    playScanSound();
     setShowScanner(false);
     const cleaned = code.replace(/^SB:VAR:/, "");
     const found = variants.find(

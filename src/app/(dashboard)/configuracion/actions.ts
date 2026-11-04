@@ -11,7 +11,15 @@ const settingsSchema = z.object({
   phone: z.string().max(30).optional(),
   email: z.string().email("Correo inválido").optional().or(z.literal("")),
   rfc: z.string().max(20).optional(),
-  ticket_footer: z.string().max(200).optional(),
+  logo_url: z.string().url("URL inválida").optional().or(z.literal("")),
+  ticket_footer: z.string().max(300).optional(),
+  ticket_policies: z.string().max(1000).optional(),
+  ticket_iva_enabled: z.coerce.boolean().optional(),
+  ticket_iva_rate: z.coerce.number().min(0).max(100).optional(),
+  ticket_show_logo: z.coerce.boolean().optional(),
+  social_instagram: z.string().max(80).optional(),
+  social_facebook: z.string().max(80).optional(),
+  whatsapp_phone: z.string().max(30).optional(),
 });
 
 export async function saveSettings(formData: FormData) {
@@ -22,7 +30,15 @@ export async function saveSettings(formData: FormData) {
     phone: formData.get("phone") || undefined,
     email: formData.get("email") || undefined,
     rfc: formData.get("rfc") || undefined,
+    logo_url: formData.get("logo_url") || undefined,
     ticket_footer: formData.get("ticket_footer") || undefined,
+    ticket_policies: formData.get("ticket_policies") || undefined,
+    ticket_iva_enabled: formData.get("ticket_iva_enabled") === "on",
+    ticket_iva_rate: formData.get("ticket_iva_rate") || undefined,
+    ticket_show_logo: formData.get("ticket_show_logo") === "on",
+    social_instagram: formData.get("social_instagram") || undefined,
+    social_facebook: formData.get("social_facebook") || undefined,
+    whatsapp_phone: formData.get("whatsapp_phone") || undefined,
   });
 
   if (!parsed.success) {
@@ -42,7 +58,15 @@ export async function saveSettings(formData: FormData) {
       phone: parsed.data.phone ?? null,
       email: parsed.data.email || null,
       rfc: parsed.data.rfc ?? null,
+      logo_url: parsed.data.logo_url || null,
       ticket_footer: parsed.data.ticket_footer ?? null,
+      ticket_policies: parsed.data.ticket_policies ?? null,
+      ticket_iva_enabled: parsed.data.ticket_iva_enabled ?? false,
+      ticket_iva_rate: parsed.data.ticket_iva_rate ?? 16,
+      ticket_show_logo: parsed.data.ticket_show_logo ?? true,
+      social_instagram: parsed.data.social_instagram ?? null,
+      social_facebook: parsed.data.social_facebook ?? null,
+      whatsapp_phone: parsed.data.whatsapp_phone ?? null,
       updated_by: user.id,
     })
     .eq("id", 1);

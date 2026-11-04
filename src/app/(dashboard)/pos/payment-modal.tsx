@@ -1,4 +1,5 @@
 "use client";
+import { playSaleSound } from "@/lib/sounds";
 
 import { useState, useTransition } from "react";
 import { X, Loader2, Check, DollarSign, CreditCard, ArrowRight } from "lucide-react";
