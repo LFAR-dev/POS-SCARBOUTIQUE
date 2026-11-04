@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { Plus, Package } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { ProductForm } from "./product-form";
+import { ProductDetailModal } from "./product-detail-modal";
 import type { Product } from "./types";
 
 type Category = { id: string; name: string };
@@ -14,6 +16,8 @@ type Props = {
 
 export function ProductsClient({ products, categories }: Props) {
   const [showForm, setShowForm] = useState(false);
+  const [selected, setSelected] = useState<Product | null>(null);
+  const router = useRouter();
 
   return (
     <div>
@@ -51,9 +55,10 @@ export function ProductsClient({ products, categories }: Props) {
             const totalStock = p.product_variants.reduce((sum, v) => sum + v.stock, 0);
             const primaryImage = p.product_images.find((img) => img.is_primary) ?? p.product_images[0];
             return (
-              <div
+              <button
                 key={p.id}
-                className="bg-white rounded-xl border border-[#E8DFD3] overflow-hidden hover:border-[#B69A67] transition-colors"
+                onClick={() => setSelected(p)}
+                className="text-left bg-white rounded-xl border border-[#E8DFD3] overflow-hidden hover:border-[#B69A67] transition-colors"
               >
                 <div className="aspect-square bg-[#F0EBE3]">
                   {primaryImage ? (
@@ -88,7 +93,7 @@ export function ProductsClient({ products, categories }: Props) {
                     </span>
                   </div>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -98,6 +103,15 @@ export function ProductsClient({ products, categories }: Props) {
         <ProductForm
           categories={categories}
           onClose={() => setShowForm(false)}
+          onCategoriesChanged={() => router.refresh()}
+        />
+      )}
+
+      {selected && (
+        <ProductDetailModal
+          product={selected}
+          categories={categories}
+          onClose={() => setSelected(null)}
         />
       )}
     </div>

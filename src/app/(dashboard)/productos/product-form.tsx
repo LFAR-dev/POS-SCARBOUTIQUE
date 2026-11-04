@@ -28,6 +28,7 @@ type ExistingImage = {
 type Props = {
   categories: Category[];
   onClose: () => void;
+  onCategoriesChanged?: () => void;
 };
 
 const emptyVariant = (): VariantInput => ({
@@ -41,7 +42,7 @@ const emptyVariant = (): VariantInput => ({
   min_stock: 0,
 });
 
-export function ProductForm({ categories, onClose }: Props) {
+export function ProductForm({ categories, onClose, onCategoriesChanged }: Props) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();

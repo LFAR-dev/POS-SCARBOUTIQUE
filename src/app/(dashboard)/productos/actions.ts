@@ -146,3 +146,131 @@ export async function reactivateProduct(id: string) {
   revalidatePath("/productos");
   return { success: true };
 }
+
+export async function updateVariant(
+  variantId: string,
+  patch: {
+    size?: string | null;
+    color?: string | null;
+    price: number;
+    cost: number;
+    stock: number;
+    min_stock: number;
+  }
+) {
+  const supabase = await createClient();
+
+  const { data: variant } = await supabase
+    .from("product_variants")
+    .select("stock")
+    .eq("id", variantId)
+    .single();
+
+  if (!variant) return { error: "Variante no encontrada" };
+
+  const stockDiff = patch.stock - variant.stock;
+
+  const { error } = await supabase
+    .from("product_variants")
+    .update({
+      size: patch.size,
+      color: patch.color,
+      price: patch.price,
+      cost: patch.cost,
+      stock: patch.stock,
+      min_stock: patch.min_stock,
+    })
+    .eq("id", variantId);
+
+  if (error) return { error: error.message };
+
+  // Registrar movimiento si cambió el stock
+  if (stockDiff !== 0) {
+    const { data: { user } } = await supabase.auth.getUser();
+    await supabase.from("inventory_movements").insert({
+      variant_id: variantId,
+      movement_type: "adjustment",
+      quantity: stockDiff,
+      previous_stock: variant.stock,
+      new_stock: patch.stock,
+      user_id: user?.id ?? null,
+      reason: "Ajuste manual desde edición de producto",
+    });
+  }
+
+  revalidatePath("/productos");
+  return { success: true };
+}
+
+export async function addVariant(
+  productId: string,
+  input: {
+    sku: string;
+    barcode?: string;
+    size?: string;
+    color?: string;
+    price: number;
+    cost: number;
+    stock: number;
+    min_stock: number;
+  }
+) {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("product_variants")
+    .insert({
+      product_id: productId,
+      sku: input.sku,
+      barcode: input.barcode ?? null,
+      size: input.size ?? null,
+      color: input.color ?? null,
+      price: input.price,
+      cost: input.cost,
+      stock: input.stock,
+      min_stock: input.min_stock,
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    if (error?.code === "23505") return { error: "El SKU ya existe" };
+    return { error: error?.message ?? "No se pudo agregar la variante" };
+  }
+
+  await supabase
+    .from("product_variants")
+    .update({ qr_code: generateQRCode(data.id) })
+    .eq("id", data.id);
+
+  revalidatePath("/productos");
+  return { success: true, variantId: data.id };
+}
+
+export async function deleteVariant(variantId: string) {
+  const supabase = await createClient();
+
+  const { count } = await supabase
+    .from("sale_items")
+    .select("id", { count: "exact", head: true })
+    .eq("variant_id", variantId);
+
+  if (count && count > 0) {
+    return { error: "Esta variante tiene ventas registradas. Desactívala en lugar de eliminarla." };
+  }
+
+  const { error } = await supabase.from("product_variants").delete().eq("id", variantId);
+  if (error) return { error: error.message };
+
+  revalidatePath("/productos");
+  return { success: true };
+}
+
+export async function toggleVariantActive(variantId: string, isActive: boolean): Promise<void> {
+  const supabase = await createClient();
+  await supabase
+    .from("product_variants")
+    .update({ is_active: !isActive })
+    .eq("id", variantId);
+  revalidatePath("/productos");
+}
