@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { generateTicketPDF } from "@/lib/ticket-pdf";
 import { Loader2 } from "lucide-react";
 
@@ -27,12 +27,13 @@ export function TicketPreview({ settings }: { settings: Settings }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     async function generate() {
       setLoading(true);
       try {
         const doc = await generateTicketPDF({
           business: {
-            name: settings.business_name,
+            name: settings.business_name || "Scarlett Boutique",
             tagline: settings.tagline,
             address: settings.address,
             phone: settings.phone,
@@ -50,7 +51,13 @@ export function TicketPreview({ settings }: { settings: Settings }) {
           },
           sale: {
             folio: "V-0000000123",
-            date: new Date().toLocaleString("es-MX"),
+            date: new Date().toLocaleString("es-MX", {
+              day: "2-digit",
+              month: "2-digit",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
             userName: "Aret Scarlett",
             items: [
               {
@@ -78,15 +85,43 @@ export function TicketPreview({ settings }: { settings: Settings }) {
             change: 290,
           },
         });
-        const blob = doc.output("blob");
-        setPreviewUrl(URL.createObjectURL(blob));
+
+        if (cancelled) return;
+
+        // Convertir PDF a imagen para mostrar inline
+        const pdfBlob = doc.output("blob");
+        const url = URL.createObjectURL(pdfBlob);
+
+        // Usar pdfjs para renderizar como imagen
+        const pdfjs = await import("pdfjs-dist");
+        pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`;
+
+        const pdf = await pdfjs.getDocument({ url }).promise;
+        const page = await pdf.getPage(1);
+        const viewport = page.getViewport({ scale: 2 });
+
+        const canvas = document.createElement("canvas");
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+
+        if (!cancelled) {
+          setPreviewUrl(canvas.toDataURL("image/png"));
+        }
+        URL.revokeObjectURL(url);
       } catch (err) {
         console.error(err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     generate();
+    return () => {
+      cancelled = true;
+    };
   }, [settings]);
 
   return (
@@ -98,19 +133,24 @@ export function TicketPreview({ settings }: { settings: Settings }) {
         Así se verá impreso o enviado por WhatsApp
       </p>
 
-      <div className="bg-[#F8F6F2] rounded-lg p-4 flex justify-center">
+      <div className="bg-[#F8F6F2] rounded-lg p-3 flex justify-center min-h-[400px]">
         {loading ? (
           <div className="py-16">
             <Loader2 className="w-6 h-6 text-[#B69A67] animate-spin" />
           </div>
         ) : previewUrl ? (
-          <iframe
-            src={previewUrl}
-            className="w-full max-w-[280px] h-[500px] rounded shadow-md bg-white"
-            title="Vista previa del ticket"
-          />
+          <div className="bg-white rounded shadow-md overflow-hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={previewUrl}
+              alt="Vista previa del ticket"
+              className="w-full max-w-[280px] h-auto block"
+            />
+          </div>
         ) : (
-          <p className="text-xs text-[#82786E] py-8">No se pudo generar la vista previa</p>
+          <p className="text-xs text-[#82786E] py-8 text-center">
+            No se pudo generar la vista previa
+          </p>
         )}
       </div>
     </div>

@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Loader2, Check, Image as ImageIcon } from "lucide-react";
+import { Loader2, Check } from "lucide-react";
 import { saveSettings } from "./actions";
 import { TicketPreview } from "./ticket-preview";
+import { LogoUploader } from "./logo-uploader";
 
 type Settings = any;
 
@@ -31,13 +32,23 @@ export function SettingsClient({ settings }: { settings: Settings }) {
   }
 
   return (
-    <div className="grid lg:grid-cols-[1fr_320px] gap-6">
+    <div className="grid lg:grid-cols-[1fr_340px] gap-6">
       <div className="bg-white rounded-2xl border border-[#E8DFD3] p-6 sm:p-8">
         <h2 className="font-[family-name:var(--font-playfair)] text-lg text-[#292725] mb-6">
           Datos del negocio
         </h2>
 
         <form action={handleSubmit} className="space-y-4">
+          <LogoUploader
+            logoUrl={formState?.logo_url ?? null}
+            onChange={(url) => update("logo_url", url)}
+          />
+          <input
+            type="hidden"
+            name="logo_url"
+            value={formState?.logo_url ?? ""}
+          />
+
           <div>
             <label className="block text-xs font-medium text-[#82786E] mb-1.5 uppercase tracking-wider">
               Nombre de la boutique *
@@ -149,20 +160,6 @@ export function SettingsClient({ settings }: { settings: Settings }) {
 
           <div>
             <label className="block text-xs font-medium text-[#82786E] mb-1.5 uppercase tracking-wider">
-              Logo (URL)
-            </label>
-            <input
-              name="logo_url"
-              type="url"
-              value={formState?.logo_url ?? ""}
-              onChange={(e) => update("logo_url", e.target.value)}
-              placeholder="https://.../logo.png"
-              className="w-full h-11 px-4 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#82786E] mb-1.5 uppercase tracking-wider">
               Mensaje al pie del ticket
             </label>
             <textarea
@@ -225,7 +222,9 @@ export function SettingsClient({ settings }: { settings: Settings }) {
                 type="number"
                 step="0.01"
                 value={formState?.ticket_iva_rate ?? 16}
-                onChange={(e) => update("ticket_iva_rate", parseFloat(e.target.value))}
+                onChange={(e) =>
+                  update("ticket_iva_rate", parseFloat(e.target.value))
+                }
                 className="w-full h-11 px-4 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
               />
             </div>
@@ -249,7 +248,11 @@ export function SettingsClient({ settings }: { settings: Settings }) {
             disabled={isPending}
             className="w-full h-11 rounded-lg bg-[#B69A67] hover:bg-[#A88A5A] text-white text-sm font-medium transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
           >
-            {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+            {isPending ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Check className="w-4 h-4" />
+            )}
             Guardar configuración
           </button>
         </form>
