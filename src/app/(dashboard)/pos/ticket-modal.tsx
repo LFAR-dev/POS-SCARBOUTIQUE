@@ -1,8 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Printer, MessageCircle, X, Loader2 } from "lucide-react";
-import { shareTicketPDF } from "@/lib/share-ticket";
+import {
+  Check,
+  Printer,
+  MessageCircle,
+  X,
+  Loader2,
+  ImageIcon,
+} from "lucide-react";
+import { shareTicketPDF, shareTicketImage } from "@/lib/share-ticket";
 import { generateTicketPDF } from "@/lib/ticket-pdf";
 import { playSaleSound } from "@/lib/sounds";
 
@@ -13,8 +20,10 @@ type Props = {
 };
 
 export function TicketModal({ sale, settings, onClose }: Props) {
-  const [sharing, setSharing] = useState(false);
-  const [shareMsg, setShareMsg] = useState<string | null>(null);
+  const [action, setAction] = useState<
+    null | "pdf" | "image" | "print"
+  >(null);
+  const [msg, setMsg] = useState<string | null>(null);
 
   const saleData = sale?.sale;
   const folio = sale?.folio ?? saleData?.folio ?? "—";
@@ -80,6 +89,8 @@ export function TicketModal({ sale, settings, onClose }: Props) {
   }
 
   async function handlePrint() {
+    setMsg(null);
+    setAction("print");
     try {
       const doc = await generateTicketPDF(buildTicketData());
       const blob = doc.output("blob");
@@ -88,7 +99,6 @@ export function TicketModal({ sale, settings, onClose }: Props) {
       if (w) {
         w.focus();
       } else {
-        // Si el navegador bloquea la ventana, descargar
         const link = document.createElement("a");
         link.href = url;
         link.download = `ticket-${folio}.pdf`;
@@ -97,19 +107,26 @@ export function TicketModal({ sale, settings, onClose }: Props) {
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch (err) {
       console.error(err);
+      setMsg("No se pudo generar el PDF");
+    } finally {
+      setAction(null);
     }
   }
 
-  async function handleShareWhatsApp() {
-    setSharing(true);
-    setShareMsg(null);
+  async function handleSharePDF() {
+    setMsg(null);
+    setAction("pdf");
     const result = await shareTicketPDF(buildTicketData());
-    setSharing(false);
-    if (!result.success && result.error) {
-      setShareMsg(result.error);
-    } else if (result.error) {
-      setShareMsg(result.error);
-    }
+    setAction(null);
+    if (result.error) setMsg(result.error);
+  }
+
+  async function handleShareImage() {
+    setMsg(null);
+    setAction("image");
+    const result = await shareTicketImage(buildTicketData());
+    setAction(null);
+    if (result.error) setMsg(result.error);
   }
 
   return (
@@ -142,31 +159,47 @@ export function TicketModal({ sale, settings, onClose }: Props) {
         <div className="p-5 space-y-2">
           <button
             onClick={handlePrint}
-            className="w-full h-11 rounded-lg border border-[#E8DFD3] text-[#82786E] text-sm font-medium hover:bg-[#F0EBE3] transition-colors inline-flex items-center justify-center gap-2"
-          >
-            <Printer className="w-4 h-4" />
-            Ver / Imprimir ticket
-          </button>
-          <button
-            onClick={handleShareWhatsApp}
-            disabled={sharing}
+            disabled={action !== null}
             className="w-full h-11 rounded-lg border border-[#E8DFD3] text-[#82786E] text-sm font-medium hover:bg-[#F0EBE3] transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-60"
           >
-            {sharing ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Preparando PDF...
-              </>
+            {action === "print" ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <>
-                <MessageCircle className="w-4 h-4" />
-                Compartir por WhatsApp
-              </>
+              <Printer className="w-4 h-4" />
             )}
+            Ver / Imprimir ticket
           </button>
-          {shareMsg && (
-            <p className="text-xs text-[#82786E] text-center">{shareMsg}</p>
+
+          <button
+            onClick={handleSharePDF}
+            disabled={action !== null}
+            className="w-full h-11 rounded-lg border border-[#E8DFD3] text-[#82786E] text-sm font-medium hover:bg-[#F0EBE3] transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            {action === "pdf" ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <MessageCircle className="w-4 h-4" />
+            )}
+            Enviar como PDF
+          </button>
+
+          <button
+            onClick={handleShareImage}
+            disabled={action !== null}
+            className="w-full h-11 rounded-lg border border-[#E8DFD3] text-[#82786E] text-sm font-medium hover:bg-[#F0EBE3] transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            {action === "image" ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <ImageIcon className="w-4 h-4" />
+            )}
+            Enviar como imagen
+          </button>
+
+          {msg && (
+            <p className="text-xs text-[#82786E] text-center pt-1">{msg}</p>
           )}
+
           <button
             onClick={() => {
               playSaleSound();

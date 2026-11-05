@@ -69,7 +69,8 @@ export function QrScanner({ onScan, onClose, onManualSearch }: Props) {
           {
             fps: 10,
             qrbox: (w, h) => {
-              const size = Math.min(w, h) * 0.7;
+              const minSide = Math.min(w, h);
+              const size = Math.max(50, Math.min(minSide * 0.7, 280));
               return { width: size, height: size };
             },
             aspectRatio: 1.0,
@@ -167,8 +168,8 @@ export function QrScanner({ onScan, onClose, onManualSearch }: Props) {
             <div
               ref={containerRef}
               id={containerId}
-              className={`w-full aspect-square ${starting ? "hidden" : ""}`}
-              style={{ touchAction: "none" }}
+              className="w-full aspect-square"
+              style={{ touchAction: "none", opacity: starting ? 0 : 1, transition: "opacity 0.3s", position: "relative", minHeight: "300px" }}
             />
 
             {!starting && (
