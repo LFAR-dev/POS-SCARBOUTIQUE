@@ -1,5 +1,4 @@
 "use client";
-import { playScanSound, playSaleSound } from "@/lib/sounds";
 
 import { useState, useMemo } from "react";
 import {
@@ -12,6 +11,8 @@ import {
   Package,
 } from "lucide-react";
 import { useCartStore } from "@/lib/store/cart-store";
+import { useEffect } from "react";
+import { playScanSound } from "@/lib/sounds";
 import { QrScanner } from "./qr-scanner";
 import { PaymentModal } from "./payment-modal";
 import { TicketModal } from "./ticket-modal";
@@ -37,14 +38,31 @@ type Variant = {
 
 type Props = {
   variants: Variant[];
+  settings: any;
 };
 
-export function PosClient({ variants }: Props) {
+export function PosClient({ variants, settings }: Props) {
   const [query, setQuery] = useState("");
   const [showScanner, setShowScanner] = useState(false);
   const [showPayment, setShowPayment] = useState(false);
   const [completedSale, setCompletedSale] = useState<any>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+
+  // Desbloquea el audio en iOS en el primer toque
+  useEffect(() => {
+    const handler = async () => {
+      const { unlockAudio } = await import("@/lib/sounds");
+      unlockAudio();
+      document.removeEventListener("touchstart", handler);
+      document.removeEventListener("click", handler);
+    };
+    document.addEventListener("touchstart", handler, { once: true });
+    document.addEventListener("click", handler, { once: true });
+    return () => {
+      document.removeEventListener("touchstart", handler);
+      document.removeEventListener("click", handler);
+    };
+  }, []);
 
   const { items, addItem, incrementQty, decrementQty, removeItem, discount } =
     useCartStore();
@@ -67,7 +85,8 @@ export function PosClient({ variants }: Props) {
   function handleAdd(v: Variant) {
     playScanSound();
     const primaryImage = v.products.product_images.find((i) => i.is_primary);
-    const imageUrl = primaryImage?.storage_path ?? v.products.product_images[0]?.storage_path;
+    const imageUrl =
+      primaryImage?.storage_path ?? v.products.product_images[0]?.storage_path;
     addItem({
       variantId: v.id,
       productId: v.product_id,
@@ -82,11 +101,16 @@ export function PosClient({ variants }: Props) {
   }
 
   function handleScan(code: string) {
-    playScanSound();
     setShowScanner(false);
+    playScanSound();
     const cleaned = code.replace(/^SB:VAR:/, "");
     const found = variants.find(
-      (v) => v.qr_code === code || v.qr_code?.endsWith(cleaned) || v.id === cleaned || v.barcode === code || v.sku === code
+      (v) =>
+        v.qr_code === code ||
+        v.qr_code?.endsWith(cleaned) ||
+        v.id === cleaned ||
+        v.barcode === code ||
+        v.sku === code
     );
     if (found) {
       handleAdd(found);
@@ -97,11 +121,9 @@ export function PosClient({ variants }: Props) {
   const total = Math.max(0, subtotal - discount);
   const totalItems = items.reduce((s, i) => s + i.quantity, 0);
 
-  // ---- Render ----
   return (
     <>
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-4 lg:gap-6">
-        {/* Columna izquierda: buscador + productos */}
         <div>
           <div className="flex gap-2 mb-4">
             <div className="flex-1 relative">
@@ -133,7 +155,9 @@ export function PosClient({ variants }: Props) {
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
               {filtered.map((v) => {
-                const img = v.products.product_images.find((i) => i.is_primary) ?? v.products.product_images[0];
+                const img =
+                  v.products.product_images.find((i) => i.is_primary) ??
+                  v.products.product_images[0];
                 const inCart = items.find((i) => i.variantId === v.id);
                 return (
                   <button
@@ -183,7 +207,6 @@ export function PosClient({ variants }: Props) {
           )}
         </div>
 
-        {/* Columna derecha: carrito (desktop) */}
         <CartPanel
           className="hidden lg:flex"
           items={items}
@@ -197,7 +220,6 @@ export function PosClient({ variants }: Props) {
         />
       </div>
 
-      {/* Carrito flotante móvil */}
       {totalItems > 0 && (
         <button
           onClick={() => setMobileCartOpen(true)}
@@ -213,7 +235,6 @@ export function PosClient({ variants }: Props) {
         </button>
       )}
 
-      {/* Drawer móvil del carrito */}
       {mobileCartOpen && (
         <div className="lg:hidden fixed inset-0 z-40">
           <div
@@ -257,6 +278,7 @@ export function PosClient({ variants }: Props) {
       {completedSale && (
         <TicketModal
           sale={completedSale}
+          settings={settings}
           onClose={() => setCompletedSale(null)}
         />
       )}
@@ -288,9 +310,7 @@ function CartPanel({
   onClose?: () => void;
 }) {
   return (
-    <div
-      className={`${className} bg-white rounded-2xl border border-[#E8DFD3] flex-col`}
-    >
+    <div className={`${className} bg-white rounded-2xl border border-[#E8DFD3] flex-col`}>
       <div className="flex items-center justify-between p-4 border-b border-[#E8DFD3]">
         <h2 className="font-[family-name:var(--font-playfair)] text-lg text-[#292725]">
           Carrito

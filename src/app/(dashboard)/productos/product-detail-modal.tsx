@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
+import { useState, useTransition, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
   X,
@@ -421,47 +421,86 @@ function QrsTab({ product }: { product: Product }) {
 
 function QrCard({ variant, productName }: { variant: any; productName: string }) {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [includeDetails, setIncludeDetails] = useState(true);
+  const { generateQRLabel, downloadDataUrl, buildQRFilename } = useQRLabel();
 
   useEffect(() => {
     async function generate() {
-      const QRCode = (await import("qrcode")).default;
-      const qrContent = variant.qr_code || `SB:VAR:${variant.id}`;
-      const url = await QRCode.toDataURL(qrContent, {
-        width: 300,
-        margin: 1,
-        color: { dark: "#292725", light: "#FFFFFF" },
-      });
-      setDataUrl(url);
+      setLoading(true);
+      try {
+        const url = await generateQRLabel({
+          qrContent: variant.qr_code || `SB:VAR:${variant.id}`,
+          productName,
+          size: variant.size,
+          color: variant.color,
+          price: Number(variant.price),
+          sku: variant.sku,
+          includeDetails,
+        });
+        setDataUrl(url);
+      } finally {
+        setLoading(false);
+      }
     }
     generate();
-  }, [variant.qr_code, variant.id]);
+  }, [variant, productName, includeDetails, generateQRLabel]);
 
-  function download() {
+  function handleDownload() {
     if (!dataUrl) return;
-    const link = document.createElement("a");
-    link.href = dataUrl;
-    link.download = `QR-${variant.sku}.png`;
-    link.click();
+    const filename = buildQRFilename(
+      productName,
+      variant.size,
+      variant.color,
+      variant.sku,
+      includeDetails
+    );
+    downloadDataUrl(dataUrl, filename);
   }
 
   return (
     <div className="p-3 rounded-lg border border-[#E8DFD3] bg-white">
-      <div className="aspect-square bg-white rounded flex items-center justify-center mb-2">
-        {dataUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={dataUrl} alt={`QR ${variant.sku}`} className="w-full h-full object-contain" />
-        ) : (
+      <div className="flex gap-1 p-0.5 bg-[#F0EBE3] rounded-lg mb-2">
+        <button
+          type="button"
+          onClick={() => setIncludeDetails(false)}
+          className={`flex-1 h-7 rounded text-[10px] font-medium transition-all ${
+            !includeDetails
+              ? "bg-white text-[#292725] shadow-sm"
+              : "text-[#82786E]"
+          }`}
+        >
+          Solo QR
+        </button>
+        <button
+          type="button"
+          onClick={() => setIncludeDetails(true)}
+          className={`flex-1 h-7 rounded text-[10px] font-medium transition-all ${
+            includeDetails
+              ? "bg-white text-[#292725] shadow-sm"
+              : "text-[#82786E]"
+          }`}
+        >
+          Con detalles
+        </button>
+      </div>
+
+      <div className="aspect-square bg-white rounded flex items-center justify-center mb-2 overflow-hidden">
+        {loading || !dataUrl ? (
           <Loader2 className="w-6 h-6 text-[#B69A67] animate-spin" />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={dataUrl}
+            alt={`QR ${variant.sku}`}
+            className="w-full h-full object-contain"
+          />
         )}
       </div>
-      <p className="text-sm font-medium text-[#292725] truncate text-center">{productName}</p>
-      <p className="text-[10px] text-[#82786E] font-mono text-center">
-        {[variant.size, variant.color].filter(Boolean).join(" / ") || variant.sku}
-      </p>
-      <p className="text-xs font-medium text-[#B69A67] text-center mt-1">${Number(variant.price).toFixed(2)}</p>
+
       <button
-        onClick={download}
-        disabled={!dataUrl}
+        onClick={handleDownload}
+        disabled={!dataUrl || loading}
         className="w-full mt-2 h-9 rounded bg-[#B69A67] hover:bg-[#A88A5A] text-white text-xs font-medium transition-colors disabled:opacity-50 inline-flex items-center justify-center gap-1"
       >
         <Download className="w-3 h-3" />
@@ -469,4 +508,61 @@ function QrCard({ variant, productName }: { variant: any; productName: string })
       </button>
     </div>
   );
+}
+
+// Hook que envuelve las utilidades de QR para no repetir imports
+function useQRLabel() {
+  const generateQRLabel = useMemo(
+    () =>
+      async (data: {
+        qrContent: string;
+        productName: string;
+        size?: string | null;
+        color?: string | null;
+        price?: number;
+        sku?: string;
+        includeDetails: boolean;
+      }) => {
+        const { generateQRLabel } = await import("@/lib/qr-label");
+        return generateQRLabel(data);
+      },
+    []
+  );
+
+  const downloadDataUrl = useMemo(
+    () =>
+      async (dataUrl: string, filename: string) => {
+        const { downloadDataUrl } = await import("@/lib/qr-label");
+        downloadDataUrl(dataUrl, filename);
+      },
+    []
+  );
+
+  const buildQRFilename = useMemo(
+    () =>
+      (
+        productName: string,
+        size: string | null,
+        color: string | null,
+        sku: string,
+        includeDetails: boolean
+      ) => {
+        const clean = (s: string) =>
+          s
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "");
+        const parts = [clean(productName)];
+        if (size) parts.push(clean(size));
+        if (color) parts.push(clean(color));
+        parts.push(clean(sku));
+        if (includeDetails) parts.push("con-detalles");
+        return `QR-${parts.join("-")}.png`;
+      },
+    []
+  );
+
+  return { generateQRLabel, downloadDataUrl, buildQRFilename };
 }

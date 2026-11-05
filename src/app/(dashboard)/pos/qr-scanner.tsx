@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { Camera, X, Loader2 } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
+import { playScanSound, unlockAudio } from "@/lib/sounds";
 
 type Props = {
   onScan: (code: string) => void;
@@ -10,81 +11,102 @@ type Props = {
 };
 
 export function QrScanner({ onScan, onClose }: Props) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const mountedRef = useRef(true);
+  const startingRef = useRef(false);
+  const detectedRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(true);
-  const containerId = "qr-scanner-container";
+  const containerId = "qr-scanner-ios";
+
+  const safeStop = useCallback(async () => {
+    if (!scannerRef.current) return;
+    try {
+      if (scannerRef.current.isScanning) {
+        await scannerRef.current.stop();
+      }
+      scannerRef.current.clear();
+    } catch {}
+    scannerRef.current = null;
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
+    mountedRef.current = true;
+    unlockAudio();
 
     async function start() {
+      if (startingRef.current) return;
+      startingRef.current = true;
+
+      // Pequeño delay para que iOS asiente el DOM
+      await new Promise((r) => setTimeout(r, 200));
+
+      if (!mountedRef.current) return;
+
       try {
-        const scanner = new Html5Qrcode(containerId, {
-          verbose: false,
-        });
+        const scanner = new Html5Qrcode(containerId, { verbose: false });
         scannerRef.current = scanner;
 
         await scanner.start(
           { facingMode: "environment" },
           {
-            fps: 10,
-            qrbox: { width: 250, height: 250 },
+            fps: 12,
+            qrbox: (w, h) => {
+              const size = Math.min(w, h) * 0.7;
+              return { width: size, height: size };
+            },
             aspectRatio: 1.0,
+            disableFlip: false,
           },
           (decodedText) => {
-            // Éxito: detener y enviar el código
-            scanner.stop().then(() => {
-              scanner.clear();
-            }).catch(() => {});
-            onScan(decodedText);
+            if (detectedRef.current) return;
+            detectedRef.current = true;
+            playScanSound();
+            safeStop().finally(() => {
+              if (mountedRef.current) onScan(decodedText);
+            });
           },
-          () => {
-            // Errores de frame (ignorar)
-          }
+          () => {}
         );
 
-        if (isMounted) setStarting(false);
+        if (mountedRef.current) setStarting(false);
       } catch (err: any) {
-        if (isMounted) {
+        console.error("QR start error:", err);
+        if (mountedRef.current) {
           setError(
-            "No se pudo acceder a la cámara. Verifica los permisos en Ajustes > Safari > Cámara."
+            "No se pudo acceder a la cámara. Abre Ajustes > Safari > Cámara y permite el acceso."
           );
           setStarting(false);
         }
+        await safeStop();
+      } finally {
+        startingRef.current = false;
       }
     }
 
     start();
 
     return () => {
-      isMounted = false;
-      if (scannerRef.current) {
-        scannerRef.current.stop().then(() => {
-          scannerRef.current?.clear();
-        }).catch(() => {});
-      }
+      mountedRef.current = false;
+      safeStop();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [onScan, safeStop]);
 
-  async function handleClose() {
-    if (scannerRef.current) {
-      try {
-        await scannerRef.current.stop();
-        scannerRef.current.clear();
-      } catch {}
-    }
+  const handleClose = useCallback(async () => {
+    mountedRef.current = false;
+    await safeStop();
     onClose();
-  }
+  }, [onClose, safeStop]);
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#292725]/90 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#292725]/95 backdrop-blur-sm flex items-center justify-center p-4"
+      style={{ touchAction: "manipulation" }}
       onClick={handleClose}
     >
       <div
-        className="relative w-full max-w-md bg-black rounded-2xl overflow-hidden"
+        className="relative w-full max-w-md bg-black rounded-2xl overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between p-4 absolute top-0 left-0 right-0 z-10 bg-gradient-to-b from-black/80 to-transparent">
@@ -94,7 +116,7 @@ export function QrScanner({ onScan, onClose }: Props) {
           </div>
           <button
             onClick={handleClose}
-            className="p-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white"
+            className="p-2 rounded-lg bg-white/20 hover:bg-white/30 text-white"
             aria-label="Cerrar"
           >
             <X className="w-5 h-5" />
@@ -102,8 +124,9 @@ export function QrScanner({ onScan, onClose }: Props) {
         </div>
 
         {starting && (
-          <div className="aspect-square flex items-center justify-center">
-            <Loader2 className="w-8 h-8 text-white animate-spin" />
+          <div className="aspect-square flex flex-col items-center justify-center gap-3">
+            <Loader2 className="w-8 h-8 text-[#B69A67] animate-spin" />
+            <p className="text-white/70 text-xs">Iniciando cámara...</p>
           </div>
         )}
 
@@ -114,19 +137,27 @@ export function QrScanner({ onScan, onClose }: Props) {
         )}
 
         <div
+          ref={containerRef}
           id={containerId}
           className={`w-full aspect-square ${starting || error ? "hidden" : ""}`}
+          style={{ touchAction: "none" }}
         />
 
         {!starting && !error && (
           <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-            <div className="w-56 h-56 border-2 border-[#B69A67] rounded-2xl relative">
-              <div className="absolute top-0 left-0 w-6 h-6 border-t-4 border-l-4 border-[#B69A67] rounded-tl-lg" />
-              <div className="absolute top-0 right-0 w-6 h-6 border-t-4 border-r-4 border-[#B69A67] rounded-tr-lg" />
-              <div className="absolute bottom-0 left-0 w-6 h-6 border-b-4 border-l-4 border-[#B69A67] rounded-bl-lg" />
-              <div className="absolute bottom-0 right-0 w-6 h-6 border-b-4 border-r-4 border-[#B69A67] rounded-br-lg" />
+            <div className="w-[65%] aspect-square border-2 border-[#B69A67] rounded-2xl relative">
+              <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-[#B69A67] rounded-tl-xl" />
+              <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-[#B69A67] rounded-tr-xl" />
+              <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-[#B69A67] rounded-bl-xl" />
+              <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-[#B69A67] rounded-br-xl" />
             </div>
           </div>
+        )}
+
+        {!starting && !error && (
+          <p className="absolute bottom-4 left-0 right-0 text-center text-white/70 text-xs">
+            Apunta al código QR de la prenda
+          </p>
         )}
       </div>
     </div>

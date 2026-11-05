@@ -72,3 +72,45 @@
     letter-spacing: -0.02em;
   }
 }
+
+/* ============ OPTIMIZACIONES PARA iOS ============ */
+
+/* Previene el zoom automático al enfocar inputs (crítico en Safari iOS) */
+@supports (-webkit-touch-callout: none) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Mejora el scroll táctil y previene el "rubber band" en modales */
+.overscroll-contain {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Previene selección de texto en botones (se siente más nativo) */
+button,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* Suaviza animaciones (60fps en iOS) */
+* {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Evita que el teclado virtual empuje el layout */
+html {
+  height: -webkit-fill-available;
+}
+
+/* Prevención de arrastre accidental en imágenes */
+img {
+  -webkit-user-drag: none;
+  user-select: none;
+}
