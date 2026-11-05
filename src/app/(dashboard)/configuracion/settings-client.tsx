@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Loader2, Check } from "lucide-react";
 import { saveSettings } from "./actions";
-import { TicketPreview } from "./ticket-preview";
+import { TicketPreviewHTML } from "./ticket-preview-html";
 import { LogoUploader } from "./logo-uploader";
 
 type Settings = any;
@@ -259,7 +259,7 @@ export function SettingsClient({ settings }: { settings: Settings }) {
       </div>
 
       <div className="lg:sticky lg:top-4 h-fit">
-        <TicketPreview settings={formState} />
+        <TicketPreviewHTML settings={formState} />
       </div>
     </div>
   );

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Camera, X, Loader2 } from "lucide-react";
+import { Html5Qrcode } from "html5-qrcode";
 
 type Props = {
   onScan: (code: string) => void;
@@ -9,105 +10,90 @@ type Props = {
 };
 
 export function QrScanner({ onScan, onClose }: Props) {
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const scannerRef = useRef<Html5Qrcode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(true);
-  const [supported, setSupported] = useState(true);
-  const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
+  const containerId = "qr-scanner-container";
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    let isMounted = true;
 
-    if (!("BarcodeDetector" in window)) {
-      setSupported(false);
-      setStarting(false);
-      return;
+    async function start() {
+      try {
+        const scanner = new Html5Qrcode(containerId, {
+          verbose: false,
+        });
+        scannerRef.current = scanner;
+
+        await scanner.start(
+          { facingMode: "environment" },
+          {
+            fps: 10,
+            qrbox: { width: 250, height: 250 },
+            aspectRatio: 1.0,
+          },
+          (decodedText) => {
+            // Éxito: detener y enviar el código
+            scanner.stop().then(() => {
+              scanner.clear();
+            }).catch(() => {});
+            onScan(decodedText);
+          },
+          () => {
+            // Errores de frame (ignorar)
+          }
+        );
+
+        if (isMounted) setStarting(false);
+      } catch (err: any) {
+        if (isMounted) {
+          setError(
+            "No se pudo acceder a la cámara. Verifica los permisos en Ajustes > Safari > Cámara."
+          );
+          setStarting(false);
+        }
+      }
     }
 
-    startCamera();
+    start();
 
     return () => {
-      stopCamera();
+      isMounted = false;
+      if (scannerRef.current) {
+        scannerRef.current.stop().then(() => {
+          scannerRef.current?.clear();
+        }).catch(() => {});
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function startCamera() {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-        audio: false,
-      });
-      streamRef.current = stream;
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-        setStarting(false);
-        detectLoop();
-      }
-    } catch (err: any) {
-      setError(
-        "No se pudo acceder a la cámara. Verifica los permisos del navegador."
-      );
-      setStarting(false);
+  async function handleClose() {
+    if (scannerRef.current) {
+      try {
+        await scannerRef.current.stop();
+        scannerRef.current.clear();
+      } catch {}
     }
-  }
-
-  function stopCamera() {
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-  }
-
-  async function detectLoop() {
-    if (!videoRef.current) return;
-
-    try {
-      // @ts-expect-error BarcodeDetector no está en los tipos estándar
-      const detector = new window.BarcodeDetector({
-        formats: ["qr_code", "code_128", "ean_13"],
-      });
-
-      const scan = async () => {
-        if (!videoRef.current) return;
-        if (videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
-          try {
-            const codes = await detector.detect(videoRef.current);
-            if (codes.length > 0) {
-              onScan(codes[0].rawValue);
-              stopCamera();
-              return;
-            }
-          } catch {
-            // ignorar errores de frame
-          }
-        }
-        rafRef.current = requestAnimationFrame(scan);
-      };
-      scan();
-    } catch {
-      setError("El escáner no pudo iniciarse");
-    }
+    onClose();
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#292725]/80 backdrop-blur-sm flex items-center justify-center p-4"
-      onClick={onClose}
+      className="fixed inset-0 z-50 bg-[#292725]/90 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={handleClose}
     >
       <div
         className="relative w-full max-w-md bg-black rounded-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between p-4 absolute top-0 left-0 right-0 z-10">
+        <div className="flex items-center justify-between p-4 absolute top-0 left-0 right-0 z-10 bg-gradient-to-b from-black/80 to-transparent">
           <div className="flex items-center gap-2 text-white text-sm font-medium">
             <Camera className="w-4 h-4" />
             Escanear código
           </div>
           <button
-            onClick={() => { stopCamera(); onClose(); }}
+            onClick={handleClose}
             className="p-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white"
             aria-label="Cerrar"
           >
@@ -121,30 +107,25 @@ export function QrScanner({ onScan, onClose }: Props) {
           </div>
         )}
 
-        {!supported && (
-          <div className="aspect-square flex items-center justify-center p-6 text-center">
-            <p className="text-white text-sm">
-              Tu navegador no soporta el escáner QR. Usa la búsqueda manual.
-            </p>
-          </div>
-        )}
-
         {error && (
           <div className="aspect-square flex items-center justify-center p-6 text-center">
             <p className="text-white text-sm">{error}</p>
           </div>
         )}
 
-        <video
-          ref={videoRef}
-          className={`w-full aspect-square object-cover ${starting ? "hidden" : ""}`}
-          playsInline
-          muted
+        <div
+          id={containerId}
+          className={`w-full aspect-square ${starting || error ? "hidden" : ""}`}
         />
 
-        {!starting && !error && supported && (
+        {!starting && !error && (
           <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-            <div className="w-48 h-48 border-2 border-[#B69A67] rounded-2xl" />
+            <div className="w-56 h-56 border-2 border-[#B69A67] rounded-2xl relative">
+              <div className="absolute top-0 left-0 w-6 h-6 border-t-4 border-l-4 border-[#B69A67] rounded-tl-lg" />
+              <div className="absolute top-0 right-0 w-6 h-6 border-t-4 border-r-4 border-[#B69A67] rounded-tr-lg" />
+              <div className="absolute bottom-0 left-0 w-6 h-6 border-b-4 border-l-4 border-[#B69A67] rounded-bl-lg" />
+              <div className="absolute bottom-0 right-0 w-6 h-6 border-b-4 border-r-4 border-[#B69A67] rounded-br-lg" />
+            </div>
           </div>
         )}
       </div>
