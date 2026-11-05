@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Camera, X, Loader2 } from "lucide-react";
+import { Camera, X, Loader2, Search } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
 import { playScanSound, unlockAudio } from "@/lib/sounds";
 
 type Props = {
   onScan: (code: string) => void;
   onClose: () => void;
+  onManualSearch?: () => void;
 };
 
-export function QrScanner({ onScan, onClose }: Props) {
+export function QrScanner({ onScan, onClose, onManualSearch }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const mountedRef = useRef(true);
@@ -18,7 +19,8 @@ export function QrScanner({ onScan, onClose }: Props) {
   const detectedRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(true);
-  const containerId = "qr-scanner-ios";
+  const [supported, setSupported] = useState(true);
+  const containerId = "qr-scanner-universal";
 
   const safeStop = useCallback(async () => {
     if (!scannerRef.current) return;
@@ -35,12 +37,26 @@ export function QrScanner({ onScan, onClose }: Props) {
     mountedRef.current = true;
     unlockAudio();
 
+    // Detectar soporte de cámara en cualquier navegador
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia
+    ) {
+      setSupported(false);
+      setStarting(false);
+      setError(
+        "Tu navegador no soporta acceso a la cámara. Usa la búsqueda manual."
+      );
+      return;
+    }
+
     async function start() {
       if (startingRef.current) return;
       startingRef.current = true;
 
-      // Pequeño delay para que iOS asiente el DOM
-      await new Promise((r) => setTimeout(r, 200));
+      // Delay para que el DOM esté listo en cualquier navegador
+      await new Promise((r) => setTimeout(r, 250));
 
       if (!mountedRef.current) return;
 
@@ -51,7 +67,7 @@ export function QrScanner({ onScan, onClose }: Props) {
         await scanner.start(
           { facingMode: "environment" },
           {
-            fps: 12,
+            fps: 10,
             qrbox: (w, h) => {
               const size = Math.min(w, h) * 0.7;
               return { width: size, height: size };
@@ -75,7 +91,7 @@ export function QrScanner({ onScan, onClose }: Props) {
         console.error("QR start error:", err);
         if (mountedRef.current) {
           setError(
-            "No se pudo acceder a la cámara. Abre Ajustes > Safari > Cámara y permite el acceso."
+            "No se pudo acceder a la cámara. Verifica los permisos o usa la búsqueda manual."
           );
           setStarting(false);
         }
@@ -123,41 +139,55 @@ export function QrScanner({ onScan, onClose }: Props) {
           </button>
         </div>
 
-        {starting && (
-          <div className="aspect-square flex flex-col items-center justify-center gap-3">
-            <Loader2 className="w-8 h-8 text-[#B69A67] animate-spin" />
-            <p className="text-white/70 text-xs">Iniciando cámara...</p>
+        {!supported || error ? (
+          <div className="aspect-square flex flex-col items-center justify-center p-6 text-center gap-3">
+            <p className="text-white text-sm">{error || "Cámara no disponible"}</p>
+            {onManualSearch && (
+              <button
+                onClick={() => {
+                  handleClose();
+                  onManualSearch();
+                }}
+                className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-[#B69A67] text-white text-sm font-medium"
+              >
+                <Search className="w-4 h-4" />
+                Buscar manualmente
+              </button>
+            )}
           </div>
-        )}
+        ) : (
+          <>
+            {starting && (
+              <div className="aspect-square flex flex-col items-center justify-center gap-3">
+                <Loader2 className="w-8 h-8 text-[#B69A67] animate-spin" />
+                <p className="text-white/70 text-xs">Iniciando cámara...</p>
+              </div>
+            )}
 
-        {error && (
-          <div className="aspect-square flex items-center justify-center p-6 text-center">
-            <p className="text-white text-sm">{error}</p>
-          </div>
-        )}
+            <div
+              ref={containerRef}
+              id={containerId}
+              className={`w-full aspect-square ${starting ? "hidden" : ""}`}
+              style={{ touchAction: "none" }}
+            />
 
-        <div
-          ref={containerRef}
-          id={containerId}
-          className={`w-full aspect-square ${starting || error ? "hidden" : ""}`}
-          style={{ touchAction: "none" }}
-        />
+            {!starting && (
+              <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                <div className="w-[65%] aspect-square border-2 border-[#B69A67] rounded-2xl relative">
+                  <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-[#B69A67] rounded-tl-xl" />
+                  <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-[#B69A67] rounded-tr-xl" />
+                  <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-[#B69A67] rounded-bl-xl" />
+                  <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-[#B69A67] rounded-br-xl" />
+                </div>
+              </div>
+            )}
 
-        {!starting && !error && (
-          <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-            <div className="w-[65%] aspect-square border-2 border-[#B69A67] rounded-2xl relative">
-              <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-[#B69A67] rounded-tl-xl" />
-              <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-[#B69A67] rounded-tr-xl" />
-              <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-[#B69A67] rounded-bl-xl" />
-              <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-[#B69A67] rounded-br-xl" />
-            </div>
-          </div>
-        )}
-
-        {!starting && !error && (
-          <p className="absolute bottom-4 left-0 right-0 text-center text-white/70 text-xs">
-            Apunta al código QR de la prenda
-          </p>
+            {!starting && (
+              <p className="absolute bottom-4 left-0 right-0 text-center text-white/70 text-xs">
+                Apunta al código QR de la prenda
+              </p>
+            )}
+          </>
         )}
       </div>
     </div>

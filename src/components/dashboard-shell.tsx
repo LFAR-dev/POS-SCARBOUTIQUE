@@ -156,7 +156,7 @@ export function DashboardShell({ children, userEmail, userName }: Props) {
           <div className="w-9" />
         </header>
 
-        <main className="flex-1 min-w-0">{children}</main>
+        <main className="flex-1 min-w-0 max-w-[1400px] mx-auto w-full">{children}</main>
       </div>
     </div>
   );
