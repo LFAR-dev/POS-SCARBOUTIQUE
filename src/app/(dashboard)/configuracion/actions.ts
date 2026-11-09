@@ -5,12 +5,15 @@ import { createClient } from "@/lib/supabase/server";
 import { z } from "zod";
 
 const settingsSchema = z.object({
-  business_name: z.string().min(2, "Nombre requerido").max(120),
+  business_name: z.string().min(2).max(120),
   tagline: z.string().max(60).optional(),
   address: z.string().max(200).optional(),
-  email: z.string().email("Correo inválido").optional().or(z.literal("")),
+  email: z.string().email().optional().or(z.literal("")),
   rfc: z.string().max(20).optional(),
-  logo_url: z.string().url("URL inválida").optional().or(z.literal("")),
+  logo_url: z.string().url().optional().or(z.literal("")),
+  logo_width: z.coerce.number().min(20).max(300).optional(),
+  logo_height: z.coerce.number().min(20).max(300).optional(),
+  logo_position: z.enum(["left", "center", "right"]).optional(),
   ticket_footer: z.string().max(300).optional(),
   ticket_policies: z.string().max(1000).optional(),
   ticket_iva_enabled: z.coerce.boolean().optional(),
@@ -31,6 +34,9 @@ export async function saveSettings(formData: FormData) {
     email: formData.get("email") || undefined,
     rfc: formData.get("rfc") || undefined,
     logo_url: formData.get("logo_url") || undefined,
+    logo_width: formData.get("logo_width") || undefined,
+    logo_height: formData.get("logo_height") || undefined,
+    logo_position: formData.get("logo_position") || undefined,
     ticket_footer: formData.get("ticket_footer") || undefined,
     ticket_policies: formData.get("ticket_policies") || undefined,
     ticket_iva_enabled: formData.get("ticket_iva_enabled") === "on",
@@ -43,9 +49,7 @@ export async function saveSettings(formData: FormData) {
     whatsapp_phone: formData.get("whatsapp_phone") || undefined,
   });
 
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0].message };
-  }
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -60,6 +64,9 @@ export async function saveSettings(formData: FormData) {
       email: parsed.data.email || null,
       rfc: parsed.data.rfc ?? null,
       logo_url: parsed.data.logo_url || null,
+      logo_width: parsed.data.logo_width ?? 80,
+      logo_height: parsed.data.logo_height ?? 80,
+      logo_position: parsed.data.logo_position ?? "center",
       ticket_footer: parsed.data.ticket_footer ?? null,
       ticket_policies: parsed.data.ticket_policies ?? null,
       ticket_iva_enabled: parsed.data.ticket_iva_enabled ?? false,

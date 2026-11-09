@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useRef } from "react";
 import { Loader2, Check } from "lucide-react";
 import { saveSettings } from "./actions";
 import { TicketPreviewHTML } from "./ticket-preview-html";
@@ -13,6 +13,7 @@ export function SettingsClient({ settings }: { settings: Settings }) {
   const [success, setSuccess] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [formState, setFormState] = useState<Settings>(settings ?? {});
+  const ticketRef = useRef<HTMLDivElement>(null);
 
   function handleSubmit(formData: FormData) {
     setError(null);
@@ -40,9 +41,9 @@ export function SettingsClient({ settings }: { settings: Settings }) {
 
         <form action={handleSubmit} className="space-y-4">
           <LogoUploader
-            logoUrl={formState?.logo_url ?? null}
-            onChange={(url) => update("logo_url", url)}
-          />
+              logoUrl={formState?.logo_url ?? null}
+              onChange={(url) => update("logo_url", url)}
+            />
           <input type="hidden" name="logo_url" value={formState?.logo_url ?? ""} />
 
           <div>
@@ -262,7 +263,7 @@ export function SettingsClient({ settings }: { settings: Settings }) {
       </div>
 
       <div className="lg:sticky lg:top-4 h-fit">
-        <TicketPreviewHTML settings={formState} />
+        <TicketPreviewHTML ref={ticketRef} settings={formState} />
       </div>
     </div>
   );

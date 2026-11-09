@@ -215,7 +215,7 @@ export async function generateTicketImage(data: TicketData): Promise<string> {
     if (l.type === "text") totalHeight += l.size + 6 * SCALE;
     else if (l.type === "divider") totalHeight += 12 * SCALE;
     else if (l.type === "spacer") totalHeight += l.height;
-    else if (l.type === "logo") totalHeight += 80 * SCALE + 12 * SCALE;
+    else if (l.type === "logo") totalHeight += 120 * SCALE + 12 * SCALE;
   });
 
   canvas.width = WIDTH;
@@ -227,8 +227,9 @@ export async function generateTicketImage(data: TicketData): Promise<string> {
 
   for (const line of lines) {
     if (line.type === "logo" && logoImg) {
-      const maxW = 80 * SCALE;
-      const maxH = 80 * SCALE;
+      // Logo grande: 70% del ancho del ticket
+      const maxW = WIDTH * 0.7;
+      const maxH = 120 * SCALE;
       const ratio = Math.min(maxW / logoImg.width, maxH / logoImg.height);
       const w = logoImg.width * ratio;
       const h = logoImg.height * ratio;
