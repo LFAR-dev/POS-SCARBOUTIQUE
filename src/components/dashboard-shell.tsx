@@ -17,6 +17,7 @@ import {
   LogOut,
   Bookmark,
   CreditCard,
+  CalendarDays,
 } from "lucide-react";
 import { logout } from "@/app/(auth)/actions";
 
@@ -27,6 +28,7 @@ const nav = [
   { href: "/categorias", label: "Categorías", icon: Tags },
   { href: "/apartados", label: "Apartados", icon: Bookmark },
   { href: "/creditos", label: "Créditos", icon: CreditCard },
+  { href: "/agenda", label: "Agenda", icon: CalendarDays },
   { href: "/clientes", label: "Clientes", icon: Users },
   { href: "/caja", label: "Caja", icon: Wallet },
   { href: "/reportes", label: "Reportes", icon: BarChart3 },
