@@ -17,6 +17,8 @@ type Variant = {
   color: string | null;
   price: number;
   stock: number;
+  qr_code: string | null;
+  barcode: string | null;
   products: {
     id: string;
     name: string;

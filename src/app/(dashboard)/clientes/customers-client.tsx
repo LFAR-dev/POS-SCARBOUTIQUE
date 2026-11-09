@@ -12,7 +12,9 @@ import {
   Mail,
   AlertTriangle,
   Users,
+  ChevronRight,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { createCustomer, updateCustomer, deleteCustomer } from "./actions";
 
 type Customer = {
@@ -25,14 +27,18 @@ type Customer = {
 };
 
 type LayawayInfo = { customer_id: string; balance: number };
+type CreditInfo = { customer_id: string; balance: number };
 
 export function CustomersClient({
   initial,
   activeLayaways,
+  activeCredits,
 }: {
   initial: Customer[];
   activeLayaways: LayawayInfo[];
+  activeCredits: CreditInfo[];
 }) {
+  const router = useRouter();
   const [dialog, setDialog] = useState<
     | { type: "create" }
     | { type: "edit"; customer: Customer }
@@ -40,7 +46,9 @@ export function CustomersClient({
     | null
   >(null);
 
-  const layawayMap = activeLayaways.reduce<Record<string, number>>((acc, l) => {
+  const balanceMap = (activeLayaways ?? []).concat(activeCredits ?? []).reduce<
+    Record<string, number>
+  >((acc, l) => {
     if (!l.customer_id) return acc;
     acc[l.customer_id] = (acc[l.customer_id] ?? 0) + Number(l.balance);
     return acc;
@@ -66,22 +74,23 @@ export function CustomersClient({
           <Users className="w-8 h-8 text-[#C8BCAF] mx-auto mb-3" />
           <p className="text-sm text-[#82786E]">Aún no hay clientes registradas</p>
           <p className="text-xs text-[#C8BCAF] mt-1">
-            Son opcionales, pero útiles para apartados
+            Son opcionales, pero útiles para apartados y créditos
           </p>
         </div>
       ) : (
         <div className="grid gap-2">
           {initial.map((c) => {
-            const balance = layawayMap[c.id] ?? 0;
+            const balance = balanceMap[c.id] ?? 0;
             return (
               <div
                 key={c.id}
-                className="flex items-center justify-between p-4 bg-white rounded-xl border border-[#E8DFD3]"
+                className="flex items-center justify-between p-4 bg-white rounded-xl border border-[#E8DFD3] hover:border-[#B69A67] transition-colors group"
               >
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-[#292725] truncate">
-                    {c.full_name}
-                  </p>
+                <button
+                  onClick={() => router.push(`/clientes/${c.id}`)}
+                  className="text-left flex-1 min-w-0"
+                >
+                  <p className="font-medium text-[#292725] truncate">{c.full_name}</p>
                   <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1">
                     {c.phone && (
                       <span className="text-xs text-[#82786E] inline-flex items-center gap-1">
@@ -101,21 +110,34 @@ export function CustomersClient({
                       Saldo pendiente: ${balance.toFixed(2)}
                     </p>
                   )}
-                </div>
+                </button>
                 <div className="flex items-center gap-1 shrink-0 ml-3">
                   <button
-                    onClick={() => setDialog({ type: "edit", customer: c })}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDialog({ type: "edit", customer: c });
+                    }}
                     className="p-2 rounded-lg text-[#82786E] hover:text-[#292725] hover:bg-[#F0EBE3] transition-colors"
                     aria-label="Editar"
                   >
                     <Pencil className="w-4 h-4" />
                   </button>
                   <button
-                    onClick={() => setDialog({ type: "delete", customer: c })}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDialog({ type: "delete", customer: c });
+                    }}
                     className="p-2 rounded-lg text-[#82786E] hover:text-[#C67B5C] hover:bg-[#C67B5C]/10 transition-colors"
                     aria-label="Eliminar"
                   >
                     <Trash2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => router.push(`/clientes/${c.id}`)}
+                    className="p-2 rounded-lg text-[#B69A67] hover:bg-[#B69A67]/10 transition-colors"
+                    aria-label="Ver detalle"
+                  >
+                    <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -132,10 +154,7 @@ export function CustomersClient({
       )}
 
       {dialog?.type === "delete" && (
-        <DeleteModal
-          customer={dialog.customer}
-          onClose={() => setDialog(null)}
-        />
+        <DeleteModal customer={dialog.customer} onClose={() => setDialog(null)} />
       )}
     </div>
   );
@@ -150,6 +169,7 @@ function CustomerFormModal({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const router = useRouter();
 
   function handleSubmit(formData: FormData) {
     setError(null);
@@ -159,7 +179,10 @@ function CustomerFormModal({
         : createCustomer;
       const result = await action(formData);
       if (result?.error) setError(result.error);
-      else onClose();
+      else {
+        router.refresh();
+        onClose();
+      }
     });
   }
 
@@ -278,13 +301,17 @@ function DeleteModal({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const router = useRouter();
 
   function handleDelete() {
     setError(null);
     startTransition(async () => {
       const result = await deleteCustomer(customer.id);
       if (result?.error) setError(result.error);
-      else onClose();
+      else {
+        router.refresh();
+        onClose();
+      }
     });
   }
 

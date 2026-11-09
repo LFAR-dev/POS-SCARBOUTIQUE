@@ -17,6 +17,11 @@ export default async function ClientesPage() {
     .select("customer_id, balance")
     .eq("status", "active");
 
+  const { data: activeCredits } = await supabase
+    .from("credits")
+    .select("customer_id, balance")
+    .eq("status", "active");
+
   return (
     <div className="p-4 sm:p-6 lg:p-8">
       <div className="max-w-4xl mx-auto">
@@ -25,13 +30,14 @@ export default async function ClientesPage() {
             Clientes
           </h1>
           <p className="text-sm text-[#82786E] mt-1">
-            Registra a tus clientas frecuentes para sus apartados
+            Historial, apartados y créditos de cada clienta
           </p>
         </div>
 
         <CustomersClient
           initial={customers ?? []}
           activeLayaways={activeLayaways ?? []}
+          activeCredits={activeCredits ?? []}
         />
       </div>
     </div>
