@@ -126,3 +126,19 @@ export async function deleteCategory(id: string) {
   revalidatePath("/categorias");
   return { success: true };
 }
+
+export async function countProductsByCategory() {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select("category_id")
+    .eq("is_active", true);
+  if (error) return {};
+  const counts: Record<string, number> = {};
+  (data ?? []).forEach((p: any) => {
+    if (p.category_id) {
+      counts[p.category_id] = (counts[p.category_id] ?? 0) + 1;
+    }
+  });
+  return counts;
+}

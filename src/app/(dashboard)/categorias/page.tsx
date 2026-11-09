@@ -6,10 +6,23 @@ export const dynamic = "force-dynamic";
 export default async function CategoriesPage() {
   const supabase = await createClient();
 
-  const { data: categories } = await supabase
-    .from("categories")
-    .select("id, name, description, is_active")
-    .order("name", { ascending: true });
+  const [{ data: categories }, { data: products }] = await Promise.all([
+    supabase
+      .from("categories")
+      .select("id, name, description, is_active")
+      .order("name", { ascending: true }),
+    supabase
+      .from("products")
+      .select("category_id")
+      .eq("is_active", true),
+  ]);
+
+  const counts: Record<string, number> = {};
+  (products ?? []).forEach((p: any) => {
+    if (p.category_id) {
+      counts[p.category_id] = (counts[p.category_id] ?? 0) + 1;
+    }
+  });
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">
@@ -23,7 +36,7 @@ export default async function CategoriesPage() {
           </p>
         </div>
 
-        <CategoriesClient initial={categories ?? []} />
+        <CategoriesClient initial={categories ?? []} counts={counts} />
       </div>
     </div>
   );

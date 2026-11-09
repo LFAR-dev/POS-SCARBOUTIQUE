@@ -3,20 +3,31 @@ import { ProductsClient } from "./products-client";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProductsPage() {
+export default async function ProductsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ categoria?: string }>;
+}) {
+  const { categoria } = await searchParams;
   const supabase = await createClient();
 
+  let productsQuery = supabase
+    .from("products")
+    .select(`
+      id, category_id, name, description, brand, is_active, created_at,
+      categories (id, name),
+      product_variants (id, product_id, sku, barcode, size, color, price, cost, stock, min_stock, qr_code, is_active),
+      product_images (id, storage_path, is_primary, display_order)
+    `)
+    .eq("is_active", true)
+    .order("created_at", { ascending: false });
+
+  if (categoria) {
+    productsQuery = productsQuery.eq("category_id", categoria);
+  }
+
   const [{ data: products }, { data: categories }] = await Promise.all([
-    supabase
-      .from("products")
-      .select(`
-        id, category_id, name, description, brand, is_active, created_at,
-        categories (id, name),
-        product_variants (id, product_id, sku, barcode, size, color, price, cost, stock, min_stock, qr_code, is_active),
-        product_images (id, storage_path, is_primary, display_order)
-      `)
-      .eq("is_active", true)
-      .order("created_at", { ascending: false }),
+    productsQuery,
     supabase
       .from("categories")
       .select("id, name")
@@ -39,6 +50,7 @@ export default async function ProductsPage() {
         <ProductsClient
           products={(products ?? []) as any}
           categories={categories ?? []}
+          activeCategoryId={categoria ?? null}
         />
       </div>
     </div>
