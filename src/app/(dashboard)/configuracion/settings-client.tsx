@@ -32,7 +32,7 @@ export function SettingsClient({ settings }: { settings: Settings }) {
   }
 
   return (
-    <div className="grid lg:grid-cols-[1fr_340px] gap-6">
+    <div className="grid lg:grid-cols-[1fr_360px] gap-6">
       <div className="bg-white rounded-2xl border border-[#E8DFD3] p-6 sm:p-8">
         <h2 className="font-[family-name:var(--font-playfair)] text-lg text-[#292725] mb-6">
           Datos del negocio
@@ -43,11 +43,7 @@ export function SettingsClient({ settings }: { settings: Settings }) {
             logoUrl={formState?.logo_url ?? null}
             onChange={(url) => update("logo_url", url)}
           />
-          <input
-            type="hidden"
-            name="logo_url"
-            value={formState?.logo_url ?? ""}
-          />
+          <input type="hidden" name="logo_url" value={formState?.logo_url ?? ""} />
 
           <div>
             <label className="block text-xs font-medium text-[#82786E] mb-1.5 uppercase tracking-wider">
@@ -80,18 +76,6 @@ export function SettingsClient({ settings }: { settings: Settings }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-[#82786E] mb-1.5 uppercase tracking-wider">
-                Teléfono
-              </label>
-              <input
-                name="phone"
-                type="tel"
-                value={formState?.phone ?? ""}
-                onChange={(e) => update("phone", e.target.value)}
-                className="w-full h-11 px-4 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#82786E] mb-1.5 uppercase tracking-wider">
                 WhatsApp
               </label>
               <input
@@ -102,9 +86,6 @@ export function SettingsClient({ settings }: { settings: Settings }) {
                 className="w-full h-11 px-4 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
               />
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-[#82786E] mb-1.5 uppercase tracking-wider">
                 Instagram
@@ -118,18 +99,19 @@ export function SettingsClient({ settings }: { settings: Settings }) {
                 className="w-full h-11 px-4 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
               />
             </div>
-            <div>
-              <label className="block text-xs font-medium text-[#82786E] mb-1.5 uppercase tracking-wider">
-                Correo
-              </label>
-              <input
-                name="email"
-                type="email"
-                value={formState?.email ?? ""}
-                onChange={(e) => update("email", e.target.value)}
-                className="w-full h-11 px-4 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
-              />
-            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#82786E] mb-1.5 uppercase tracking-wider">
+              Correo
+            </label>
+            <input
+              name="email"
+              type="email"
+              value={formState?.email ?? ""}
+              onChange={(e) => update("email", e.target.value)}
+              className="w-full h-11 px-4 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
+            />
           </div>
 
           <div>
@@ -184,6 +166,33 @@ export function SettingsClient({ settings }: { settings: Settings }) {
             />
           </div>
 
+          {/* Control de tamaño de fuente del ticket */}
+          <div className="p-4 rounded-lg bg-[#F8F6F2] border border-[#E8DFD3]">
+            <div className="flex items-center justify-between mb-2">
+              <label className="block text-xs font-medium text-[#82786E] uppercase tracking-wider">
+                Tamaño de letra del ticket
+              </label>
+              <span className="text-xs font-medium text-[#B69A67]">
+                {Math.round((formState?.ticket_font_scale ?? 1) * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              name="ticket_font_scale"
+              min="0.75"
+              max="1.5"
+              step="0.05"
+              value={formState?.ticket_font_scale ?? 1}
+              onChange={(e) => update("ticket_font_scale", parseFloat(e.target.value))}
+              className="w-full accent-[#B69A67]"
+            />
+            <div className="flex justify-between text-[10px] text-[#82786E] mt-1">
+              <span>Más pequeño</span>
+              <span>Normal</span>
+              <span>Más grande</span>
+            </div>
+          </div>
+
           <div className="flex items-center gap-3 p-3 rounded-lg bg-[#F8F6F2]">
             <input
               type="checkbox"
@@ -222,9 +231,7 @@ export function SettingsClient({ settings }: { settings: Settings }) {
                 type="number"
                 step="0.01"
                 value={formState?.ticket_iva_rate ?? 16}
-                onChange={(e) =>
-                  update("ticket_iva_rate", parseFloat(e.target.value))
-                }
+                onChange={(e) => update("ticket_iva_rate", parseFloat(e.target.value))}
                 className="w-full h-11 px-4 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
               />
             </div>
@@ -248,11 +255,7 @@ export function SettingsClient({ settings }: { settings: Settings }) {
             disabled={isPending}
             className="w-full h-11 rounded-lg bg-[#B69A67] hover:bg-[#A88A5A] text-white text-sm font-medium transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
           >
-            {isPending ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Check className="w-4 h-4" />
-            )}
+            {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             Guardar configuración
           </button>
         </form>

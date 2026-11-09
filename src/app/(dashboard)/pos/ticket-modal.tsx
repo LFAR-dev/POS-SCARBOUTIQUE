@@ -66,6 +66,8 @@ export function TicketModal({ sale, settings, onClose }: Props) {
         instagram: settings?.social_instagram ?? null,
         facebook: settings?.social_facebook ?? null,
         whatsapp: settings?.whatsapp_phone ?? null,
+        fontScale: Number(settings?.ticket_font_scale ?? 1),
+        imageScale: Number(settings?.ticket_image_scale ?? 1),
       },
       sale: {
         folio,

@@ -17,6 +17,8 @@ export type TicketData = {
     instagram: string | null;
     facebook: string | null;
     whatsapp: string | null;
+    fontScale?: number;
+    imageScale?: number;
   };
   sale: {
     folio: string;

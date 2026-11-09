@@ -7,10 +7,8 @@ const METHOD_LABEL: Record<string, string> = {
   other: "Otro",
 };
 
-const SCALE = 2;
-const BASE_WIDTH = 480;
-const WIDTH = BASE_WIDTH * SCALE;
-const PADDING = 24 * SCALE;
+const SCALE_DEFAULT = 2;
+const WIDTH_BASE = 480;
 
 type Line =
   | {
@@ -27,6 +25,10 @@ type Line =
   | { type: "logo" };
 
 export async function generateTicketImage(data: TicketData): Promise<string> {
+  const imageScale = data.business.imageScale ?? 1;
+  const SCALE = SCALE_DEFAULT * imageScale;
+  const WIDTH = WIDTH_BASE * SCALE;
+  const PADDING = 24 * SCALE;
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d")!;
   const lines: Line[] = [];
