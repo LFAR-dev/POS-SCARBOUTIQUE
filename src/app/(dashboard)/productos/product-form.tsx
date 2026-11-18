@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { createProduct } from "./actions";
 import { generateSKU } from "./qr-utils";
+import { createClient } from "@/lib/supabase/client";
 import { ImageUploader, type PendingImage } from "./image-uploader";
 import { uploadPendingImages } from "./image-actions";
 import type { VariantInput } from "./validators";
@@ -73,10 +74,27 @@ export function ProductForm({ categories, onClose, onCategoriesChanged }: Props)
     setVariants((prev) => prev.filter((_, i) => i !== index));
   }
 
-  function autoGenerateSKU(index: number) {
-    const v = variants[index];
-    const sku = generateSKU(name || "PROD", v.size, v.color);
-    updateVariant(index, { sku });
+  async function autoGenerateSKU(index: number) {
+    try {
+      const supabase = createClient();
+      // Genera hasta 12 candidatos y devuelve el primero que no exista
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const sku = generateSKU();
+        const { data } = await supabase
+          .from("product_variants")
+          .select("id")
+          .eq("sku", sku)
+          .maybeSingle();
+        if (!data) {
+          updateVariant(index, { sku });
+          return;
+        }
+      }
+      setError("No se pudo generar un SKU único. Intenta de nuevo.");
+    } catch (e) {
+      // Si falla la red, igual asigna uno (el backend validará)
+      updateVariant(index, { sku: generateSKU() });
+    }
   }
 
   function handleSave() {

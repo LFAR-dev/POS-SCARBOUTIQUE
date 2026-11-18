@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef, memo, useCallback } from "react";
 import {
   Search,
   ScanLine,
@@ -9,13 +9,14 @@ import {
   Trash2,
   ShoppingCart,
   Package,
+  X,
 } from "lucide-react";
 import { useCartStore } from "@/lib/store/cart-store";
-import { useEffect } from "react";
 import { playScanSound } from "@/lib/sounds";
 import { QrScanner } from "./qr-scanner";
 import { PaymentModal } from "./payment-modal";
 import { TicketModal } from "./ticket-modal";
+import { CategorySelector } from "@/components/pos/CategorySelector";
 
 type Variant = {
   id: string;
@@ -43,12 +44,16 @@ type Props = {
 
 export function PosClient({ variants, settings }: Props) {
   const [query, setQuery] = useState("");
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
+    null
+  );
   const [showScanner, setShowScanner] = useState(false);
   const [showPayment, setShowPayment] = useState(false);
   const [completedSale, setCompletedSale] = useState<any>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Desbloquea el audio en iOS en el primer toque
+  // Desbloquea audio en iOS
   useEffect(() => {
     const handler = async () => {
       const { unlockAudio } = await import("@/lib/sounds");
@@ -67,142 +72,192 @@ export function PosClient({ variants, settings }: Props) {
   const { items, addItem, incrementQty, decrementQty, removeItem, discount } =
     useCartStore();
 
+  // Filtro optimizado (categoría + búsqueda unificada)
   const filtered = useMemo(() => {
     const q = query.toLowerCase().trim();
-    if (!q) return variants.slice(0, 20);
-    return variants
+    let list = variants;
+    if (selectedCategoryId) {
+      list = list.filter(
+        (v) => v.products.categories?.id === selectedCategoryId
+      );
+    }
+    if (!q) return list.slice(0, 60);
+    return list
       .filter(
         (v) =>
           v.sku.toLowerCase().includes(q) ||
           v.products.name.toLowerCase().includes(q) ||
           v.barcode?.toLowerCase().includes(q) ||
+          v.qr_code?.toLowerCase().includes(q) ||
           v.color?.toLowerCase().includes(q) ||
           v.size?.toLowerCase().includes(q)
       )
-      .slice(0, 50);
-  }, [query, variants]);
+      .slice(0, 80);
+  }, [query, variants, selectedCategoryId]);
 
-  function handleAdd(v: Variant) {
-    playScanSound();
-    const primaryImage = v.products.product_images.find((i) => i.is_primary);
-    const imageUrl =
-      primaryImage?.storage_path ?? v.products.product_images[0]?.storage_path;
-    addItem({
-      variantId: v.id,
-      productId: v.product_id,
-      productName: v.products.name,
-      variantDescription: [v.size, v.color].filter(Boolean).join(" / "),
-      sku: v.sku,
-      price: v.price,
-      cost: v.cost,
-      stock: v.stock,
-      imageUrl,
-    });
-  }
+  const handleAdd = useCallback(
+    (v: Variant) => {
+      playScanSound();
+      const primaryImage = v.products.product_images.find((i) => i.is_primary);
+      const imageUrl =
+        primaryImage?.storage_path ?? v.products.product_images[0]?.storage_path;
+      addItem({
+        variantId: v.id,
+        productId: v.product_id,
+        productName: v.products.name,
+        variantDescription: [v.size, v.color].filter(Boolean).join(" / "),
+        sku: v.sku,
+        price: v.price,
+        cost: v.cost,
+        stock: v.stock,
+        imageUrl,
+      });
+      setTimeout(() => searchInputRef.current?.focus(), 50);
+    },
+    [addItem]
+  );
 
-  function handleScan(code: string) {
-    setShowScanner(false);
-    playScanSound();
-    const cleaned = code.replace(/^SB:VAR:/, "");
-    const found = variants.find(
-      (v) =>
-        v.qr_code === code ||
-        v.qr_code?.endsWith(cleaned) ||
-        v.id === cleaned ||
-        v.barcode === code ||
-        v.sku === code
-    );
-    if (found) {
-      handleAdd(found);
-    }
-  }
+  // Escáner: QR, SKU, barcode, id de variante
+  const handleScan = useCallback(
+    (code: string) => {
+      setShowScanner(false);
+      playScanSound();
+      const raw = code.trim();
+      const cleaned = raw.replace(/^SB:VAR:/, "");
+      const found = variants.find(
+        (v) =>
+          v.qr_code === raw ||
+          v.qr_code?.endsWith(cleaned) ||
+          v.id === cleaned ||
+          v.barcode === raw ||
+          v.sku === raw ||
+          v.sku.toLowerCase() === raw.toLowerCase()
+      );
+      if (found) {
+        handleAdd(found);
+      } else {
+        setQuery(raw);
+        searchInputRef.current?.focus();
+      }
+    },
+    [variants, handleAdd]
+  );
 
-  const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
+  // Enter en buscador: match exacto primero
+  const handleSearchSubmit = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      const raw = query.trim();
+      if (!raw) return;
+      const cleaned = raw.replace(/^SB:VAR:/, "");
+      const exact = variants.find(
+        (v) =>
+          v.qr_code === raw ||
+          v.qr_code?.endsWith(cleaned) ||
+          v.id === cleaned ||
+          v.barcode === raw ||
+          v.sku === raw
+      );
+      if (exact) {
+        handleAdd(exact);
+        setQuery("");
+      } else if (filtered.length === 1) {
+        handleAdd(filtered[0]);
+        setQuery("");
+      }
+    },
+    [query, variants, filtered, handleAdd]
+  );
+
+  const subtotal = useMemo(
+    () => items.reduce((s, i) => s + i.price * i.quantity, 0),
+    [items]
+  );
   const total = Math.max(0, subtotal - discount);
-  const totalItems = items.reduce((s, i) => s + i.quantity, 0);
+  const totalItems = useMemo(
+    () => items.reduce((s, i) => s + i.quantity, 0),
+    [items]
+  );
 
   return (
     <>
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-4 lg:gap-6">
-        <div>
-          <div className="flex gap-2 mb-4">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#82786E]" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar por nombre, SKU o color..."
-                className="w-full h-12 pl-10 pr-4 rounded-lg border border-[#E8DFD3] bg-white text-[#292725] placeholder:text-[#C8BCAF] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
+        <div className="min-w-0">
+          {/* Barra superior: categorías + buscador + escáner */}
+          <div className="flex flex-col sm:flex-row gap-2 mb-4">
+            <div className="sm:w-auto">
+              <CategorySelector
+                variants={variants}
+                selectedCategoryId={selectedCategoryId}
+                onSelectCategory={setSelectedCategoryId}
               />
             </div>
-            <button
-              onClick={() => setShowScanner(true)}
-              className="h-12 px-4 rounded-lg bg-[#292725] hover:bg-[#3a3735] text-white text-sm font-medium transition-colors inline-flex items-center gap-2 shrink-0"
-            >
-              <ScanLine className="w-4 h-4" />
-              <span className="hidden sm:inline">Escanear</span>
-            </button>
+            <div className="flex flex-1 gap-2 min-w-0">
+              <form
+                onSubmit={handleSearchSubmit}
+                className="relative flex-1 min-w-0"
+              >
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#82786E]" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  inputMode="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Escanea QR/SKU o busca por nombre, código…"
+                  className="w-full h-11 pl-10 pr-10 rounded-lg border border-[#E8DFD3] bg-white text-[#292725] placeholder:text-[#C8BCAF] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery("");
+                      searchInputRef.current?.focus();
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 rounded text-[#82786E] hover:bg-[#F0EBE3]"
+                    aria-label="Limpiar búsqueda"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </form>
+              <button
+                onClick={() => setShowScanner(true)}
+                className="h-11 px-3 sm:px-4 rounded-lg bg-[#292725] hover:bg-[#3a3735] text-white text-sm font-medium transition-colors inline-flex items-center gap-2 shrink-0"
+                aria-label="Abrir escáner"
+              >
+                <ScanLine className="w-4 h-4" />
+                <span className="hidden sm:inline">Escanear</span>
+              </button>
+            </div>
           </div>
 
+          {/* Grid de productos */}
           {filtered.length === 0 ? (
             <div className="text-center py-16 bg-white rounded-2xl border border-[#E8DFD3]">
               <Package className="w-8 h-8 text-[#C8BCAF] mx-auto mb-3" />
               <p className="text-sm text-[#82786E]">
-                {query ? "No se encontraron productos" : "Aún no hay productos con stock"}
+                {query || selectedCategoryId
+                  ? "No se encontraron productos"
+                  : "Aún no hay productos con stock"}
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
-              {filtered.map((v) => {
-                const img =
-                  v.products.product_images.find((i) => i.is_primary) ??
-                  v.products.product_images[0];
-                const inCart = items.find((i) => i.variantId === v.id);
-                return (
-                  <button
-                    key={v.id}
-                    onClick={() => handleAdd(v)}
-                    className="text-left bg-white rounded-xl border border-[#E8DFD3] hover:border-[#B69A67] transition-colors overflow-hidden group"
-                  >
-                    <div className="aspect-square bg-[#F0EBE3] relative">
-                      {img ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={img.storage_path}
-                          alt={v.products.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <Package className="w-6 h-6 text-[#C8BCAF]" />
-                        </div>
-                      )}
-                      {inCart && (
-                        <div className="absolute top-1.5 right-1.5 bg-[#B69A67] text-white text-xs font-medium px-2 py-0.5 rounded-full">
-                          {inCart.quantity}
-                        </div>
-                      )}
-                    </div>
-                    <div className="p-3">
-                      <p className="text-sm font-medium text-[#292725] truncate">
-                        {v.products.name}
-                      </p>
-                      <p className="text-[10px] text-[#82786E] truncate mt-0.5">
-                        {[v.size, v.color].filter(Boolean).join(" · ") || "—"}
-                      </p>
-                      <div className="flex items-center justify-between mt-2">
-                        <span className="text-sm font-medium text-[#B69A67]">
-                          ${v.price.toFixed(2)}
-                        </span>
-                        <span className="text-[10px] text-[#82786E]">
-                          {v.stock} pz
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-3">
+              {filtered.map((v) => (
+                <ProductCard
+                  key={v.id}
+                  variant={v}
+                  inCartQty={
+                    items.find((i) => i.variantId === v.id)?.quantity ?? 0
+                  }
+                  onAdd={handleAdd}
+                />
+              ))}
             </div>
           )}
         </div>
@@ -286,7 +341,67 @@ export function PosClient({ variants, settings }: Props) {
   );
 }
 
-function CartPanel({
+// ─── Tarjeta de producto (memoizada para evitar re-renders) ──
+const ProductCard = memo(function ProductCard({
+  variant,
+  inCartQty,
+  onAdd,
+}: {
+  variant: Variant;
+  inCartQty: number;
+  onAdd: (v: Variant) => void;
+}) {
+  const img =
+    variant.products.product_images.find((i) => i.is_primary) ??
+    variant.products.product_images[0];
+  return (
+    <button
+      onClick={() => onAdd(variant)}
+      className="text-left bg-white rounded-xl border border-[#E8DFD3] hover:border-[#B69A67] transition-colors overflow-hidden group min-w-0"
+    >
+      <div className="aspect-square bg-[#F0EBE3] relative">
+        {img ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={img.storage_path}
+            alt={variant.products.name}
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center">
+            <Package className="w-6 h-6 text-[#C8BCAF]" />
+          </div>
+        )}
+        {inCartQty > 0 && (
+          <div className="absolute top-1.5 right-1.5 bg-[#B69A67] text-white text-xs font-medium px-2 py-0.5 rounded-full">
+            {inCartQty}
+          </div>
+        )}
+      </div>
+      <div className="p-2 sm:p-3">
+        <p className="text-xs sm:text-sm font-medium text-[#292725] truncate">
+          {variant.products.name}
+        </p>
+        <p className="text-[10px] text-[#82786E] truncate mt-0.5">
+          {[variant.size, variant.color].filter(Boolean).join(" · ") || "—"}
+        </p>
+        <div className="flex items-center justify-between mt-1.5 sm:mt-2 gap-1">
+          <span className="text-xs sm:text-sm font-medium text-[#B69A67] truncate">
+            ${variant.price.toFixed(2)}
+          </span>
+          <span className="text-[10px] text-[#82786E] shrink-0">
+            {variant.stock} pz
+          </span>
+        </div>
+      </div>
+    </button>
+  );
+});
+
+// ─── Carrito ────────────────────────────────────────────────
+const CartPanel = memo(function CartPanel({
   className = "",
   items,
   subtotal,
@@ -310,7 +425,9 @@ function CartPanel({
   onClose?: () => void;
 }) {
   return (
-    <div className={`${className} bg-white rounded-2xl border border-[#E8DFD3] flex-col`}>
+    <div
+      className={`${className} bg-white rounded-2xl border border-[#E8DFD3] flex-col min-w-0`}
+    >
       <div className="flex items-center justify-between p-4 border-b border-[#E8DFD3]">
         <h2 className="font-[family-name:var(--font-playfair)] text-lg text-[#292725]">
           Carrito
@@ -326,7 +443,7 @@ function CartPanel({
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 overscroll-contain">
         {items.length === 0 ? (
           <div className="text-center py-12">
             <ShoppingCart className="w-8 h-8 text-[#C8BCAF] mx-auto mb-3" />
@@ -344,6 +461,8 @@ function CartPanel({
                   <img
                     src={item.imageUrl}
                     alt={item.productName}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover"
                   />
                 ) : (
@@ -375,6 +494,7 @@ function CartPanel({
                   <button
                     onClick={() => onDecrement(item.variantId)}
                     className="w-6 h-6 rounded flex items-center justify-center text-[#82786E] hover:bg-white"
+                    aria-label="Restar"
                   >
                     <Minus className="w-3 h-3" />
                   </button>
@@ -384,6 +504,7 @@ function CartPanel({
                   <button
                     onClick={() => onIncrement(item.variantId)}
                     className="w-6 h-6 rounded flex items-center justify-center text-[#82786E] hover:bg-white"
+                    aria-label="Sumar"
                   >
                     <Plus className="w-3 h-3" />
                   </button>
@@ -425,4 +546,4 @@ function CartPanel({
       )}
     </div>
   );
-}
+});

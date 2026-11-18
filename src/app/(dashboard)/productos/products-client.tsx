@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Plus, Package, Search, X, Filter } from "lucide-react";
+import { Plus, Package, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { ProductForm } from "./product-form";
 import { ProductDetailModal } from "./product-detail-modal";
+import { CategorySelector } from "@/components/pos/CategorySelector";
 import type { Product } from "./types";
 
 type Category = { id: string; name: string };
@@ -15,11 +16,17 @@ type Props = {
   activeCategoryId: string | null;
 };
 
-export function ProductsClient({ products, categories, activeCategoryId }: Props) {
+export function ProductsClient({
+  products,
+  categories,
+  activeCategoryId,
+}: Props) {
   const [showForm, setShowForm] = useState(false);
   const [selected, setSelected] = useState<Product | null>(null);
   const [search, setSearch] = useState("");
-  const [filterCategory, setFilterCategory] = useState<string | null>(activeCategoryId);
+  const [filterCategory, setFilterCategory] = useState<string | null>(
+    activeCategoryId
+  );
   const router = useRouter();
 
   const filtered = useMemo(() => {
@@ -27,17 +34,9 @@ export function ProductsClient({ products, categories, activeCategoryId }: Props
     return products.filter((p) => {
       if (filterCategory && p.category_id !== filterCategory) return false;
       if (!q) return true;
-
-      // Buscar por nombre del producto
       if (p.name.toLowerCase().includes(q)) return true;
-
-      // Buscar por marca
       if (p.brand?.toLowerCase().includes(q)) return true;
-
-      // Buscar por categoría
       if (p.categories?.name.toLowerCase().includes(q)) return true;
-
-      // Buscar por SKU o color o talla en variantes
       return p.product_variants.some(
         (v) =>
           v.sku.toLowerCase().includes(q) ||
@@ -49,11 +48,8 @@ export function ProductsClient({ products, categories, activeCategoryId }: Props
 
   function selectCategory(id: string | null) {
     setFilterCategory(id);
-    if (id) {
-      router.push(`/productos?categoria=${id}`);
-    } else {
-      router.push(`/productos`);
-    }
+    if (id) router.push(`/productos?categoria=${id}`);
+    else router.push(`/productos`);
   }
 
   return (
@@ -65,9 +61,10 @@ export function ProductsClient({ products, categories, activeCategoryId }: Props
           </h2>
           <p className="text-sm text-[#82786E] mt-1">
             {filtered.length} producto{filtered.length !== 1 ? "s" : ""}
-            {filterCategory && categories.find((c) => c.id === filterCategory) && (
-              <> en {categories.find((c) => c.id === filterCategory)?.name}</>
-            )}
+            {filterCategory &&
+              categories.find((c) => c.id === filterCategory) && (
+                <> en {categories.find((c) => c.id === filterCategory)?.name}</>
+              )}
           </p>
         </div>
         <button
@@ -79,56 +76,36 @@ export function ProductsClient({ products, categories, activeCategoryId }: Props
         </button>
       </div>
 
-      {/* Buscador */}
-      <div className="relative mb-3">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#82786E]" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por nombre, color, SKU, categoría..."
-          className="w-full h-11 pl-10 pr-10 rounded-lg border border-[#E8DFD3] bg-white text-[#292725] placeholder:text-[#C8BCAF] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
-        />
-        {search && (
-          <button
-            onClick={() => setSearch("")}
-            className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[#82786E] hover:bg-[#F0EBE3]"
-            aria-label="Limpiar"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      {/* Buscador + Selector de categorías */}
+      <div className="flex flex-col sm:flex-row gap-2 mb-4">
+        <div className="relative flex-1 min-w-0">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#82786E]" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por nombre, color, SKU, categoría..."
+            className="w-full h-11 pl-10 pr-10 rounded-lg border border-[#E8DFD3] bg-white text-[#292725] placeholder:text-[#C8BCAF] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
+          />
+          {search && (
+            <button
+              onClick={() => setSearch("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[#82786E] hover:bg-[#F0EBE3]"
+              aria-label="Limpiar"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+        {categories.length > 0 && (
+          <CategorySelector
+            categories={categories}
+            selectedCategoryId={filterCategory}
+            onSelectCategory={selectCategory}
+            allLabel="Todas las categorías"
+          />
         )}
       </div>
-
-      {/* Filtros por categoría */}
-      {categories.length > 0 && (
-        <div className="flex items-center gap-2 mb-4 overflow-x-auto pb-1 -mx-1 px-1">
-          <Filter className="w-4 h-4 text-[#82786E] shrink-0" />
-          <button
-            onClick={() => selectCategory(null)}
-            className={`h-8 px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 ${
-              !filterCategory
-                ? "bg-[#292725] text-white"
-                : "bg-[#F0EBE3] text-[#82786E] hover:bg-[#E8DFD3]"
-            }`}
-          >
-            Todas
-          </button>
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => selectCategory(c.id)}
-              className={`h-8 px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 ${
-                filterCategory === c.id
-                  ? "bg-[#292725] text-white"
-                  : "bg-[#F0EBE3] text-[#82786E] hover:bg-[#E8DFD3]"
-              }`}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-      )}
 
       {filtered.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-2xl border border-[#E8DFD3]">
@@ -149,8 +126,13 @@ export function ProductsClient({ products, categories, activeCategoryId }: Props
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((p) => {
-            const totalStock = p.product_variants.reduce((sum, v) => sum + v.stock, 0);
-            const primaryImage = p.product_images.find((img) => img.is_primary) ?? p.product_images[0];
+            const totalStock = p.product_variants.reduce(
+              (sum, v) => sum + v.stock,
+              0
+            );
+            const primaryImage =
+              p.product_images.find((img) => img.is_primary) ??
+              p.product_images[0];
             return (
               <button
                 key={p.id}
@@ -163,6 +145,8 @@ export function ProductsClient({ products, categories, activeCategoryId }: Props
                     <img
                       src={primaryImage.storage_path}
                       alt={p.name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover"
                     />
                   ) : (
@@ -172,14 +156,17 @@ export function ProductsClient({ products, categories, activeCategoryId }: Props
                   )}
                 </div>
                 <div className="p-4">
-                  <p className="font-medium text-[#292725] truncate">{p.name}</p>
+                  <p className="font-medium text-[#292725] truncate">
+                    {p.name}
+                  </p>
                   <p className="text-xs text-[#82786E] truncate mt-0.5">
                     {p.categories?.name ?? "Sin categoría"}
                     {p.brand && ` · ${p.brand}`}
                   </p>
                   <div className="flex items-center justify-between mt-3">
                     <span className="text-xs text-[#82786E]">
-                      {p.product_variants.length} variante{p.product_variants.length !== 1 ? "s" : ""}
+                      {p.product_variants.length} variante
+                      {p.product_variants.length !== 1 ? "s" : ""}
                     </span>
                     <span
                       className={`text-xs font-medium ${
