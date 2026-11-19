@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Plus, Loader2, AlertTriangle, Check, Package, Calendar, X } from "lucide-react";
+import { Plus, Loader2, AlertTriangle, Check, Package, Calendar, X, ImageIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { LayawayForm } from "./layaway-form";
 import { LayawayPaymentModal } from "./payment-modal";
+import { LayawayShareModal } from "./layaway-share-modal";
 import { cancelLayaway, markLayawayDelivered } from "./actions";
 
 type Customer = { id: string; full_name: string; phone: string | null };
@@ -70,6 +71,7 @@ export function LayawaysClient({ initial, customers, variants }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [paymentFor, setPaymentFor] = useState<Layaway | null>(null);
   const [cancelFor, setCancelFor] = useState<Layaway | null>(null);
+  const [shareFor, setShareFor] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "active" | "paid" | "cancelled">("all");
   const [, startTransition] = useTransition();
 
@@ -201,6 +203,16 @@ export function LayawaysClient({ initial, customers, variants }: Props) {
                   ))}
                 </div>
 
+                {(l.status === "active" || l.status === "paid") && (
+                  <button
+                    type="button"
+                    onClick={() => setShareFor(l.id)}
+                    className="mb-2 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[#B69A67]/40 bg-[#B69A67]/10 text-xs font-medium text-[#8C7049] transition-colors hover:bg-[#B69A67]/20"
+                  >
+                    <ImageIcon className="h-4 w-4" /> Compartir estado como imagen
+                  </button>
+                )}
+
                 {l.status === "active" && (
                   <div className="flex gap-2">
                     <button
@@ -249,6 +261,10 @@ export function LayawaysClient({ initial, customers, variants }: Props) {
           balance={Number(paymentFor.balance)}
           onClose={() => setPaymentFor(null)}
         />
+      )}
+
+      {shareFor && (
+        <LayawayShareModal layawayId={shareFor} onClose={() => setShareFor(null)} />
       )}
 
       {cancelFor && (
