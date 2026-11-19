@@ -133,3 +133,38 @@ export async function markLayawayDelivered(layawayId: string) {
   revalidatePath("/apartados");
   return { success: true };
 }
+
+
+/**
+ * Datos actualizados para compartir el estado de un apartado.
+ * Solo consulta información: no registra pagos ni modifica inventario.
+ */
+export async function getLayawayShareDetails(layawayId: string) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "No autenticado", data: null };
+
+  const [{ data: layaway, error: layawayError }, { data: settings, error: settingsError }] =
+    await Promise.all([
+      supabase
+        .from("layaways")
+        .select("folio, customer_name, created_at, due_date, status, subtotal, discount, total, deposit, paid, balance, layaway_items(product_name, variant_description, sku, quantity, unit_price, line_total), layaway_payments(amount, method, created_at)")
+        .eq("id", layawayId)
+        .in("status", ["active", "paid"])
+        .single(),
+      supabase
+        .from("business_settings")
+        .select("business_name, tagline, logo_url, ticket_show_logo, whatsapp_phone")
+        .eq("id", 1)
+        .maybeSingle(),
+    ]);
+
+  if (layawayError || !layaway) {
+    return { error: "No se encontró un apartado activo o liquidado.", data: null };
+  }
+  if (settingsError) {
+    return { error: "No se pudo cargar la configuración del logotipo.", data: null };
+  }
+
+  return { error: null, data: { layaway, settings } };
+}
