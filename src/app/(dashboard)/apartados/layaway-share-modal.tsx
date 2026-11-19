@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, ImageIcon, Loader2, Share2, X } from "lucide-react";
+import { Download, Loader2, Share2, X } from "lucide-react";
 import html2canvas from "html2canvas";
 import { getLayawayShareDetails } from "./actions";
 
