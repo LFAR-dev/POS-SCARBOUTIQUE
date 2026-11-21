@@ -33,7 +33,11 @@ export default async function CustomerDetailPage({
 
   const { data: layaways } = await supabase
     .from("layaways")
-    .select("id, folio, total, deposit, paid, balance, status, due_date, created_at")
+      .select(`
+      id, folio, total, deposit, paid, balance, status, due_date, created_at,
+      layaway_items (product_name, variant_description, sku, quantity, unit_price, line_total),
+      layaway_payments (amount, method, reference, created_at)
+    `)
     .eq("customer_id", id)
     .order("created_at", { ascending: false });
 
