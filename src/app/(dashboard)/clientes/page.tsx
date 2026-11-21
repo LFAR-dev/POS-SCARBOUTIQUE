@@ -22,6 +22,12 @@ export default async function ClientesPage() {
     .select("customer_id, balance")
     .eq("status", "active");
 
+  const since = new Date(Date.now() - 90 * 86400000).toISOString();
+  const [{ data: recentLayaways }, { data: recentCredits }] = await Promise.all([
+    supabase.from("layaways").select("customer_id").gte("created_at", since).neq("status", "cancelled"),
+    supabase.from("credits").select("customer_id").gte("created_at", since).neq("status", "cancelled"),
+  ]);
+
   return (
     <div className="p-4 sm:p-6 lg:p-8">
       <div className="max-w-4xl mx-auto">
@@ -38,6 +44,7 @@ export default async function ClientesPage() {
           initial={customers ?? []}
           activeLayaways={activeLayaways ?? []}
           activeCredits={activeCredits ?? []}
+          recentActivity={[...(recentLayaways ?? []), ...(recentCredits ?? [])]}
         />
       </div>
     </div>
