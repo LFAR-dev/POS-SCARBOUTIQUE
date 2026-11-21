@@ -31,12 +31,12 @@ async function resolveCustomer(
   rawName: string,
   rawPhone: string | null
 ): Promise<{ data: CustomerLink | null; error: string | null }> {
-  const name = rawName.trim().replace(/\\s+/g, " ");
+  const name = rawName.trim().replace(/\s+/g, " ");
   const phone = rawPhone?.trim() || null;
   if (name.length < 2 || name.length > 120) {
     return { data: null, error: "El nombre debe tener entre 2 y 120 caracteres." };
   }
-  if (phone && (phone.length > 30 || phone.replace(/\\D/g, "").length < 7)) {
+  if (phone && (phone.length > 30 || phone.replace(/\D/g, "").length < 7)) {
     return { data: null, error: "Revisa el número de teléfono." };
   }
 
@@ -59,8 +59,8 @@ async function resolveCustomer(
     .select("id, full_name, phone").eq("is_active", true).order("full_name");
   if (readError) return { data: null, error: "No se pudo revisar el catálogo de clientas." };
 
-  const normalize = (value: string) => value.trim().replace(/\\s+/g, " ").toLocaleLowerCase("es-MX");
-  const digits = (value: string | null) => (value || "").replace(/\\D/g, "");
+  const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase("es-MX");
+  const digits = (value: string | null) => (value || "").replace(/\D/g, "");
   const candidates = (available || []).filter((c) => normalize(c.full_name) === normalize(name));
 
   if (phone) {
