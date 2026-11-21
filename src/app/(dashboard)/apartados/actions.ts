@@ -18,6 +18,75 @@ type CreateLayawayInput = {
   idempotency_key: string;
 };
 
+
+type CustomerLink = {
+  customer: { id: string; full_name: string; phone: string | null };
+  created: boolean;
+};
+
+/** Reutiliza únicamente coincidencias verificables; nunca vincula por teléfono solamente. */
+async function resolveCustomer(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  customerId: string | null,
+  rawName: string,
+  rawPhone: string | null
+): Promise<{ data: CustomerLink | null; error: string | null }> {
+  const name = rawName.trim().replace(/\\s+/g, " ");
+  const phone = rawPhone?.trim() || null;
+  if (name.length < 2 || name.length > 120) {
+    return { data: null, error: "El nombre debe tener entre 2 y 120 caracteres." };
+  }
+  if (phone && (phone.length > 30 || phone.replace(/\\D/g, "").length < 7)) {
+    return { data: null, error: "Revisa el número de teléfono." };
+  }
+
+  if (customerId) {
+    const { data, error } = await supabase.from("customers")
+      .select("id, full_name, phone")
+      .eq("id", customerId).eq("is_active", true).maybeSingle();
+    if (error || !data) return { data: null, error: "La clienta seleccionada no existe o está inactiva." };
+    // El registro de clientes es la fuente de identidad de una clienta seleccionada.
+    if (phone && phone !== data.phone) {
+      const updated = await supabase.from("customers")
+        .update({ phone }).eq("id", data.id).select("id, full_name, phone").single();
+      if (updated.error || !updated.data) return { data: null, error: "No se pudo actualizar el teléfono de la clienta." };
+      return { data: { customer: updated.data, created: false }, error: null };
+    }
+    return { data: { customer: data, created: false }, error: null };
+  }
+
+  const { data: available, error: readError } = await supabase.from("customers")
+    .select("id, full_name, phone").eq("is_active", true).order("full_name");
+  if (readError) return { data: null, error: "No se pudo revisar el catálogo de clientas." };
+
+  const normalize = (value: string) => value.trim().replace(/\\s+/g, " ").toLocaleLowerCase("es-MX");
+  const digits = (value: string | null) => (value || "").replace(/\\D/g, "");
+  const candidates = (available || []).filter((c) => normalize(c.full_name) === normalize(name));
+
+  if (phone) {
+    const same = candidates.find((c) => digits(c.phone) === digits(phone));
+    if (same) return { data: { customer: same, created: false }, error: null };
+    // Si el único perfil con ese nombre no tenía teléfono, se completa.
+    const empty = candidates.filter((c) => !c.phone);
+    if (candidates.length === 1 && empty.length === 1) {
+      const updated = await supabase.from("customers")
+        .update({ phone }).eq("id", empty[0].id)
+        .select("id, full_name, phone").single();
+      if (updated.error || !updated.data) return { data: null, error: "No se pudo actualizar el teléfono." };
+      return { data: { customer: updated.data, created: false }, error: null };
+    }
+  } else if (candidates.length === 1) {
+    return { data: { customer: candidates[0], created: false }, error: null };
+  } else if (candidates.length > 1) {
+    return { data: null, error: "Hay varias clientas con ese nombre. Selecciona la correcta del listado." };
+  }
+
+  const { data: created, error: insertError } = await supabase.from("customers")
+    .insert({ full_name: name, phone }).select("id, full_name, phone").single();
+  if (insertError || !created) return { data: null, error: "No se pudo registrar la nueva clienta." };
+  return { data: { customer: created, created: true }, error: null };
+}
+
 export async function createLayaway(input: CreateLayawayInput) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -25,6 +94,10 @@ export async function createLayaway(input: CreateLayawayInput) {
 
   if (!input.items.length) return { error: "Agrega al menos un producto" };
   if (!input.customer_name.trim()) return { error: "El nombre de la clienta es requerido" };
+
+  const resolved = await resolveCustomer(supabase, input.customer_id, input.customer_name, input.customer_phone);
+  if (resolved.error || !resolved.data) return { error: resolved.error || "No se pudo guardar la clienta" };
+  const { customer } = resolved.data;
 
   const { data: openSession } = await supabase
     .from("cash_sessions")
@@ -35,9 +108,9 @@ export async function createLayaway(input: CreateLayawayInput) {
   const { data, error } = await supabase.rpc("process_layaway", {
     p_user_id: user.id,
     p_cash_session_id: openSession?.id ?? null,
-    p_customer_name: input.customer_name.trim(),
-    p_customer_phone: input.customer_phone?.trim() || null,
-    p_customer_id: input.customer_id,
+    p_customer_name: customer.full_name,
+    p_customer_phone: customer.phone,
+    p_customer_id: customer.id,
     p_items: input.items,
     p_deposit:
       input.deposit_amount > 0
@@ -49,7 +122,7 @@ export async function createLayaway(input: CreateLayawayInput) {
     p_idempotency_key: input.idempotency_key,
   });
 
-  if (error) return { error: error.message };
+  if (error) return { error: error.message + (resolved.data.created ? " La clienta quedó registrada, pero el apartado no se creó." : "") };
 
   const result = data as {
     success: boolean;
@@ -67,6 +140,7 @@ export async function createLayaway(input: CreateLayawayInput) {
   revalidatePath("/productos");
   revalidatePath("/pos");
   revalidatePath("/clientes");
+  revalidatePath("/clientes/" + customer.id);
 
   return {
     success: true,
@@ -167,4 +241,37 @@ export async function getLayawayShareDetails(layawayId: string) {
   }
 
   return { error: null, data: { layaway, settings } };
+}
+
+
+/** Permite recuperar un apartado anterior que se guardó sin vincular a Clientes. */
+export async function linkLayawayCustomer(layawayId: string) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "No autenticado" };
+
+  const { data: layaway, error } = await supabase.from("layaways")
+    .select("id, customer_id, customer_name, customer_phone")
+    .eq("id", layawayId).single();
+  if (error || !layaway) return { error: "Apartado no encontrado" };
+  if (layaway.customer_id) return { success: true, customerId: layaway.customer_id };
+
+  const resolved = await resolveCustomer(supabase, null, layaway.customer_name, layaway.customer_phone);
+  if (resolved.error || !resolved.data) return { error: resolved.error || "No se pudo vincular la clienta" };
+  const { customer } = resolved.data;
+
+  const linked = await supabase.from("layaways")
+    .update({ customer_id: customer.id })
+    .eq("id", layawayId).is("customer_id", null).select("id");
+  if (linked.error) return { error: "No se pudo vincular el apartado al perfil." };
+
+  if (!linked.data?.length) {
+    const latest = await supabase.from("layaways").select("customer_id").eq("id", layawayId).single();
+    if (latest.error || !latest.data?.customer_id) return { error: "No se pudo confirmar el perfil de la clienta." };
+    return { success: true, customerId: latest.data.customer_id };
+  }
+  revalidatePath("/clientes");
+  revalidatePath("/apartados");
+  revalidatePath("/clientes/" + customer.id);
+  return { success: true, customerId: customer.id };
 }
