@@ -135,10 +135,8 @@ export function LayawayForm({ customers, variants, onClose }: Props) {
   function handleCustomerSelect(id: string) {
     setCustomerId(id);
     const c = customers.find((x) => x.id === id);
-    if (c) {
-      setCustomerName(c.full_name);
-      setCustomerPhone(c.phone ?? "");
-    }
+    setCustomerName(c?.full_name ?? "");
+    setCustomerPhone(c?.phone ?? "");
   }
 
   const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
@@ -209,14 +207,14 @@ export function LayawayForm({ customers, variants, onClose }: Props) {
               <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-medium text-[#82786E] mb-1.5 uppercase tracking-wider">
-                    Cliente registrada (opcional)
+                    Clienta registrada o nueva
                   </label>
                   <select
                     value={customerId}
                     onChange={(e) => handleCustomerSelect(e.target.value)}
                     className="w-full h-11 px-4 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
                   >
-                    <option value="">Selecciona o escribe abajo</option>
+                    <option value="">+ Nueva clienta (se guardará en Clientes)</option>
                     {customers.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.full_name}
@@ -234,7 +232,7 @@ export function LayawayForm({ customers, variants, onClose }: Props) {
                     <input
                       type="text"
                       value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
+                      onChange={(e) => { setCustomerName(e.target.value); setCustomerId(""); }}
                       placeholder="Nombre completo"
                       className="w-full h-11 px-4 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725] text-sm focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
                     />
@@ -247,11 +245,15 @@ export function LayawayForm({ customers, variants, onClose }: Props) {
                       type="tel"
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
-                      placeholder="Opcional"
+                      placeholder="10 dígitos, opcional"
+                      maxLength={30}
                       className="w-full h-11 px-4 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725] text-sm placeholder:text-[#C8BCAF] focus:outline-none focus:ring-2 focus:ring-[#B69A67]/30 focus:border-[#B69A67]"
                     />
                   </div>
                 </div>
+                <p className="text-[11px] text-[#82786E]">
+                  Si no está en el catálogo, escribe su nombre y teléfono: el perfil se registrará automáticamente al crear el apartado.
+                </p>
               </div>
 
               <div className="h-px bg-[#E8DFD3]" />
