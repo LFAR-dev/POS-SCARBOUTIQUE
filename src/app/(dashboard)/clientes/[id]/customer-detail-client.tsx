@@ -88,7 +88,6 @@ export function CustomerDetailClient({
   const [cancelFor, setCancelFor] = useState<Credit | null>(null);
 
   const activeCredits = initialCredits.filter((c) => c.status === "active");
-  const paidCredits = initialCredits.filter((c) => c.status === "paid");
   const totalBalance = activeCredits.reduce((s, c) => s + Number(c.balance), 0);
 
   const activeLayaways = layaways.filter((l) => l.status === "active");
