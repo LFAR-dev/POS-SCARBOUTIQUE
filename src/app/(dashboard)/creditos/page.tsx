@@ -81,7 +81,7 @@ export default async function CreditosPage() {
         ) : (
           <div className="space-y-2">
             {active.map((c) => {
-              const due = new Date(c.due_date);
+              const due = new Date(c.due_date + "T12:00:00");
               const overdue = due < new Date();
               const days = Math.ceil(
                 (due.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
