@@ -31,6 +31,16 @@ type Customer = {
   notes: string | null;
 };
 
+type AccountItem = {
+  product_name: string;
+  variant_description: string | null;
+  sku: string;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+};
+type AccountPayment = { amount: number; method: string; reference: string | null; created_at: string };
+
 type Credit = {
   id: string;
   folio: string;
@@ -42,15 +52,8 @@ type Credit = {
   due_date: string;
   status: string;
   created_at: string;
-  credit_items: {
-    product_name: string;
-    variant_description: string | null;
-    sku: string;
-    quantity: number;
-    unit_price: number;
-    line_total: number;
-  }[];
-  credit_payments: { amount: number; method: string; reference: string | null; created_at: string }[];
+  credit_items: AccountItem[];
+  credit_payments: AccountPayment[];
 };
 
 type Layaway = {
@@ -63,6 +66,8 @@ type Layaway = {
   status: string;
   due_date: string | null;
   created_at: string;
+  layaway_items: AccountItem[];
+  layaway_payments: AccountPayment[];
 };
 
 type Variant = any;
@@ -83,11 +88,24 @@ export function CustomerDetailClient({
   const [cancelFor, setCancelFor] = useState<Credit | null>(null);
 
   const activeCredits = initialCredits.filter((c) => c.status === "active");
-  const paidCredits = initialCredits.filter((c) => c.status === "paid");
   const totalBalance = activeCredits.reduce((s, c) => s + Number(c.balance), 0);
 
   const activeLayaways = layaways.filter((l) => l.status === "active");
   const layawayBalance = activeLayaways.reduce((s, l) => s + Number(l.balance), 0);
+
+  // Se incluyen apartados y créditos identificados, NO las ventas de mostrador sin clienta.
+  const orders = [
+    ...initialCredits.filter((c) => c.status !== "cancelled").map((c) => ({ date: c.purchase_date, total: Number(c.total) })),
+    ...layaways.filter((l) => l.status !== "cancelled").map((l) => ({ date: l.created_at, total: Number(l.total) })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const now = Date.now();
+  const in90Days = orders.filter((o) => now - new Date(o.date).getTime() <= 90 * 86400000).length;
+  const frequency = in90Days >= 3 ? "Frecuente" : in90Days >= 2 ? "Recurrente" : orders.length > 0 ? "Ocasional" : "Sin operaciones";
+  const daysBetween = orders.length >= 2
+    ? Math.round((new Date(orders[orders.length - 1].date).getTime() - new Date(orders[0].date).getTime()) / ((orders.length - 1) * 86400000))
+    : null;
+  const amountPurchased = orders.reduce((sum, order) => sum + order.total, 0);
+  const nonActiveCredits = initialCredits.filter((c) => c.status !== "active");
 
   return (
     <div>
@@ -109,7 +127,7 @@ export function CustomerDetailClient({
               {customer.phone && (
                 <span className="inline-flex items-center gap-1">
                   <Phone className="w-3 h-3" />
-                  {customer.phone}
+                  <a href={"tel:" + customer.phone.replace(/[^+0-9]/g, "")} className="hover:underline">{customer.phone}</a>
                 </span>
               )}
               {customer.email && (
@@ -119,6 +137,7 @@ export function CustomerDetailClient({
                 </span>
               )}
             </div>
+            {!customer.phone && <p className="mt-1 text-xs text-[#C67B5C]">Sin teléfono registrado; puedes agregarlo desde Clientes.</p>}
             {customer.notes && (
               <p className="text-xs text-[#82786E] mt-2 italic">{customer.notes}</p>
             )}
@@ -159,6 +178,25 @@ export function CustomerDetailClient({
         </div>
       </div>
 
+      {/* Frecuencia basada exclusivamente en movimientos vinculados a este perfil. */}
+      <div className="mb-6 rounded-xl border border-[#E8DFD3] bg-white p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-[family-name:var(--font-playfair)] text-lg text-[#292725]">Actividad de la clienta</h2>
+          <span className="rounded-full bg-[#B69A67]/10 px-3 py-1 text-xs font-semibold text-[#8C7049]">{frequency}</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Metric label="Operaciones registradas" value={String(orders.length)} />
+          <Metric label="Últimos 90 días" value={String(in90Days)} />
+          <Metric label="Importe acumulado" value={currency(amountPurchased)} />
+          <Metric label="Intervalo promedio" value={daysBetween === null ? "Sin datos" : daysBetween + " días"} />
+        </div>
+        <p className="mt-3 text-[11px] text-[#82786E]">
+          La etiqueta Frecuente corresponde a 3 o más apartados/créditos en 90 días.
+          El intervalo es el promedio entre operaciones registradas, no una predicción de compra.
+          No incluye ventas de mostrador sin clienta asociada.
+        </p>
+      </div>
+
       {/* Créditos activos */}
       <div className="mb-6">
         <h2 className="font-[family-name:var(--font-playfair)] text-lg text-[#292725] mb-3">
@@ -184,33 +222,20 @@ export function CustomerDetailClient({
         )}
       </div>
 
-      {/* Historial de créditos pagados */}
-      {paidCredits.length > 0 && (
+      {/* Historial de créditos no activos */}
+      {nonActiveCredits.length > 0 && (
         <div className="mb-6">
           <h2 className="font-[family-name:var(--font-playfair)] text-lg text-[#292725] mb-3">
-            Historial de créditos liquidados
+            Historial de créditos
           </h2>
           <div className="space-y-2">
-            {paidCredits.map((c) => (
-              <div
-                key={c.id}
-                className="p-4 bg-white rounded-xl border border-[#E8DFD3] opacity-70"
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-[#292725]">{c.folio}</p>
-                    <p className="text-[10px] text-[#82786E]">
-                      Compra: {new Date(c.purchase_date).toLocaleDateString("es-MX")}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium text-[#7D8F6B]">
-                      ${Number(c.total).toFixed(2)}
-                    </p>
-                    <p className="text-[10px] text-[#7D8F6B]">Liquidado</p>
-                  </div>
-                </div>
-              </div>
+            {nonActiveCredits.map((c) => (
+              <AccountHistoryCard
+                key={c.id} folio={c.folio} date={c.purchase_date}
+                dueDate={c.due_date} status={c.status} total={c.total}
+                deposit={c.deposit} paid={c.paid} balance={c.balance}
+                items={c.credit_items} payments={c.credit_payments}
+              />
             ))}
           </div>
         </div>
@@ -224,24 +249,12 @@ export function CustomerDetailClient({
           </h2>
           <div className="space-y-2">
             {layaways.map((l) => (
-              <div
-                key={l.id}
-                className="flex items-center justify-between p-4 bg-white rounded-xl border border-[#E8DFD3]"
-              >
-                <div>
-                  <p className="text-sm font-medium text-[#292725]">{l.folio}</p>
-                  <p className="text-[10px] text-[#82786E]">
-                    {new Date(l.created_at).toLocaleDateString("es-MX")}
-                    {l.due_date && ` · Vence ${new Date(l.due_date).toLocaleDateString("es-MX")}`}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-medium text-[#292725]">
-                    ${Number(l.balance).toFixed(2)}
-                  </p>
-                  <p className="text-[10px] text-[#82786E] capitalize">{l.status}</p>
-                </div>
-              </div>
+              <AccountHistoryCard
+                key={l.id} folio={l.folio} date={l.created_at}
+                dueDate={l.due_date} status={l.status} total={l.total}
+                deposit={l.deposit} paid={l.paid} balance={l.balance}
+                items={l.layaway_items} payments={l.layaway_payments}
+              />
             ))}
           </div>
         </div>
@@ -335,6 +348,12 @@ function CreditCard({
         ))}
       </div>
 
+      <details className="mb-3 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] p-3">
+        <summary className="cursor-pointer text-xs font-medium text-[#8C7049]">Ver desglose de la cuenta y abonos</summary>
+        <AccountBreakdown total={credit.total} deposit={credit.deposit} paid={credit.paid}
+          balance={credit.balance} items={credit.credit_items} payments={credit.credit_payments} />
+      </details>
+
       <div className="flex gap-2">
         <button
           onClick={onPayment}
@@ -351,6 +370,83 @@ function CreditCard({
       </div>
     </div>
   );
+}
+
+
+const currency = (value: number) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(Number(value) || 0);
+const displayDate = (value: string) =>
+  new Date(value.length === 10 ? value + "T12:00:00" : value)
+    .toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" });
+const paymentMethods: Record<string, string> = {
+  cash: "Efectivo", transfer: "Transferencia", card: "Tarjeta", other: "Otro",
+};
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return <div className="rounded-lg bg-[#F8F6F2] p-3">
+    <p className="text-[10px] leading-tight text-[#82786E]">{label}</p>
+    <p className="mt-2 text-sm font-semibold text-[#292725]">{value}</p>
+  </div>;
+}
+
+function AccountBreakdown({ total, deposit, paid, balance, items, payments }: {
+  total: number; deposit: number; paid: number; balance: number;
+  items: AccountItem[]; payments: AccountPayment[];
+}) {
+  return <div className="mt-3 space-y-3 border-t border-[#E8DFD3] pt-3 text-xs">
+    <p className="font-semibold text-[#82786E]">Productos</p>
+    {(items || []).map((item, i) => (
+      <div key={i} className="flex justify-between gap-3">
+        <div className="min-w-0 text-[#82786E]">
+          <p className="break-words font-medium text-[#292725]">{item.product_name}</p>
+          <p>{item.variant_description || item.sku}</p>
+          <p>{item.quantity} × {currency(item.unit_price)}</p>
+        </div>
+        <span className="shrink-0 font-medium">{currency(item.line_total)}</span>
+      </div>
+    ))}
+    <div className="space-y-1 border-t border-[#E8DFD3] pt-2">
+      <div className="flex justify-between"><span>Total</span><strong>{currency(total)}</strong></div>
+      <div className="flex justify-between"><span>Anticipo inicial</span><span>{currency(deposit)}</span></div>
+      <div className="flex justify-between"><span>Abonos posteriores</span><span>{currency(Math.max(0, Number(paid) - Number(deposit)))}</span></div>
+      <div className="flex justify-between"><span>Total abonado</span><strong>{currency(paid)}</strong></div>
+      <div className="flex justify-between font-semibold text-[#8C7049]"><span>Saldo pendiente</span><span>{currency(balance)}</span></div>
+    </div>
+    <div className="border-t border-[#E8DFD3] pt-2">
+      <p className="mb-2 font-semibold text-[#82786E]">Historial de pagos</p>
+      {(payments || []).length ? [...payments].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((payment, i) => (
+        <div key={i} className="mb-1 flex justify-between gap-2">
+          <span className="text-[#82786E]">{displayDate(payment.created_at)} · {paymentMethods[payment.method] || payment.method}</span>
+          <span className="shrink-0">{currency(payment.amount)}</span>
+        </div>
+      )) : <p className="text-[#82786E]">Sin pagos registrados</p>}
+    </div>
+  </div>;
+}
+
+function AccountHistoryCard({ folio, date, dueDate, status, total, deposit, paid, balance, items, payments }: {
+  folio: string; date: string; dueDate: string | null; status: string;
+  total: number; deposit: number; paid: number; balance: number;
+  items: AccountItem[]; payments: AccountPayment[];
+}) {
+  const label: Record<string,string> = {
+    active: "Activo", paid: "Liquidado", delivered: "Entregado", cancelled: "Cancelado",
+  };
+  return <details className="rounded-xl border border-[#E8DFD3] bg-white p-4">
+    <summary className="cursor-pointer">
+      <div className="inline-flex w-[95%] items-center justify-between gap-3 align-middle">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-[#292725]">{folio}</p>
+          <p className="mt-1 text-[11px] text-[#82786E]">Compra: {displayDate(date)}{dueDate ? " · Vence: " + displayDate(dueDate) : ""}</p>
+          <p className="mt-1 text-[11px] font-medium text-[#8C7049]">{label[status] || status}</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="font-semibold text-[#292725]">{currency(total)}</p>
+          <p className="text-[10px] text-[#82786E]">Saldo: {currency(balance)}</p>
+        </div>
+      </div>
+    </summary>
+    <AccountBreakdown total={total} deposit={deposit} paid={paid} balance={balance} items={items} payments={payments} />
+  </details>;
 }
 
 function CancelCreditModal({

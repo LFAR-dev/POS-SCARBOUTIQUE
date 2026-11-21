@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Plus, Loader2, AlertTriangle, Check, Package, Calendar, X, ImageIcon } from "lucide-react";
+import { Plus, Loader2, AlertTriangle, Check, Package, Calendar, X, ImageIcon, UserRound, Phone } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { LayawayForm } from "./layaway-form";
 import { LayawayPaymentModal } from "./payment-modal";
 import { LayawayShareModal } from "./layaway-share-modal";
-import { cancelLayaway, markLayawayDelivered } from "./actions";
+import { cancelLayaway, markLayawayDelivered, linkLayawayCustomer } from "./actions";
 
 type Customer = { id: string; full_name: string; phone: string | null };
 
@@ -72,6 +73,8 @@ export function LayawaysClient({ initial, customers, variants }: Props) {
   const [paymentFor, setPaymentFor] = useState<Layaway | null>(null);
   const [cancelFor, setCancelFor] = useState<Layaway | null>(null);
   const [shareFor, setShareFor] = useState<string | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<{ id: string; message: string } | null>(null);
   const [filter, setFilter] = useState<"all" | "active" | "paid" | "cancelled">("all");
   const [, startTransition] = useTransition();
 
@@ -93,6 +96,25 @@ export function LayawaysClient({ initial, customers, variants }: Props) {
       await markLayawayDelivered(id);
       router.refresh();
     });
+  }
+
+  async function openCustomerProfile(layawayId: string) {
+    if (linking) return;
+    setLinking(layawayId);
+    setProfileError(null);
+    try {
+      const result = await linkLayawayCustomer(layawayId);
+      if (result.customerId) {
+        router.push("/clientes/" + result.customerId);
+        router.refresh();
+      } else {
+        setProfileError({ id: layawayId, message: result.error || "No se pudo vincular el perfil." });
+      }
+    } catch {
+      setProfileError({ id: layawayId, message: "No se pudo abrir el perfil. Intenta de nuevo." });
+    } finally {
+      setLinking(null);
+    }
   }
 
   return (
@@ -152,6 +174,7 @@ export function LayawaysClient({ initial, customers, variants }: Props) {
         <div className="space-y-2">
           {filtered.map((l) => {
             const status = STATUS_LABEL[l.status] ?? STATUS_LABEL.active;
+            const phone = l.customer_phone || customers.find((c) => c.id === l.customer_id)?.phone;
             const isOverdue =
               l.status === "active" && l.due_date && new Date(l.due_date) < new Date();
 
@@ -180,6 +203,10 @@ export function LayawaysClient({ initial, customers, variants }: Props) {
                       {l.folio}
                       {l.due_date && ` · Vence ${new Date(l.due_date).toLocaleDateString("es-MX")}`}
                     </p>
+                    <p className="mt-1 flex items-center gap-1 text-xs text-[#82786E]">
+                      <Phone className="h-3.5 w-3.5" />
+                      {phone || "Sin teléfono registrado"}
+                    </p>
                   </div>
                   <div className="text-right shrink-0">
                     <p className="text-[10px] text-[#82786E] uppercase tracking-wider">Saldo</p>
@@ -201,6 +228,20 @@ export function LayawaysClient({ initial, customers, variants }: Props) {
                       </span>
                     </div>
                   ))}
+                </div>
+
+                <div className="mb-2">
+                  {l.customer_id ? (
+                    <Link href={`/clientes/${l.customer_id}`} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8C7049] hover:underline">
+                      <UserRound className="h-4 w-4" /> Ver perfil e historial
+                    </Link>
+                  ) : (
+                    <button type="button" disabled={linking === l.id} onClick={() => openCustomerProfile(l.id)} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8C7049] hover:underline disabled:opacity-50">
+                      {linking === l.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserRound className="h-4 w-4" />}
+                      Crear/vincular perfil e historial
+                    </button>
+                  )}
+                  {profileError?.id === l.id && <p role="alert" className="mt-1 text-xs text-[#C67B5C]">{profileError.message}</p>}
                 </div>
 
                 {(l.status === "active" || l.status === "paid") && (

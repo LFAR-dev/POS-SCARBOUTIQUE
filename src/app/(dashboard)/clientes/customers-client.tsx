@@ -28,15 +28,18 @@ type Customer = {
 
 type LayawayInfo = { customer_id: string; balance: number };
 type CreditInfo = { customer_id: string; balance: number };
+type ActivityInfo = { customer_id: string | null };
 
 export function CustomersClient({
   initial,
   activeLayaways,
   activeCredits,
+  recentActivity,
 }: {
   initial: Customer[];
   activeLayaways: LayawayInfo[];
   activeCredits: CreditInfo[];
+  recentActivity: ActivityInfo[];
 }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<
@@ -51,6 +54,11 @@ export function CustomersClient({
   >((acc, l) => {
     if (!l.customer_id) return acc;
     acc[l.customer_id] = (acc[l.customer_id] ?? 0) + Number(l.balance);
+    return acc;
+  }, {});
+
+  const frequencyMap = recentActivity.reduce<Record<string, number>>((acc, entry) => {
+    if (entry.customer_id) acc[entry.customer_id] = (acc[entry.customer_id] || 0) + 1;
     return acc;
   }, {});
 
@@ -105,6 +113,10 @@ export function CustomersClient({
                       </span>
                     )}
                   </div>
+                  {!c.phone && <p className="mt-1 text-xs text-[#A28E7A]">Sin teléfono registrado</p>}
+                  {(frequencyMap[c.id] || 0) >= 3 && (
+                    <p className="mt-1 text-[11px] font-semibold text-[#7D8F6B]">Clienta frecuente · {frequencyMap[c.id]} operaciones en 90 días</p>
+                  )}
                   {balance > 0 && (
                     <p className="text-xs text-[#B69A67] mt-1 font-medium">
                       Saldo pendiente: ${balance.toFixed(2)}

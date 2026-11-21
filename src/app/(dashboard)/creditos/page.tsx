@@ -9,10 +9,19 @@ export default async function CreditosPage() {
 
   const { data: credits } = await supabase
     .from("credits")
-    .select("id, folio, customer_id, customer_name, total, paid, balance, purchase_date, due_date, status")
+    .select(`id, folio, customer_id, customer_name, customer_phone,
+      subtotal, discount, total, deposit, paid, balance, purchase_date, due_date, status,
+      credit_items (product_name, variant_description, quantity, unit_price, line_total),
+      credit_payments (amount, method, created_at)`)
     .order("created_at", { ascending: false });
 
   const active = (credits ?? []).filter((c) => c.status === "active");
+  const historical = (credits ?? []).filter((c) => c.status !== "active");
+  const customerIds = Array.from(new Set((credits ?? []).map((c) => c.customer_id).filter((id): id is string => Boolean(id))));
+  const { data: customers } = customerIds.length
+    ? await supabase.from("customers").select("id, phone").in("id", customerIds)
+    : { data: [] as { id: string; phone: string | null }[] };
+  const phoneById = new Map((customers ?? []).map((customer) => [customer.id, customer.phone]));
   const overdue = active.filter(
     (c) => new Date(c.due_date) < new Date()
   );
@@ -72,15 +81,14 @@ export default async function CreditosPage() {
         ) : (
           <div className="space-y-2">
             {active.map((c) => {
-              const due = new Date(c.due_date);
+              const due = new Date(c.due_date + "T12:00:00");
               const overdue = due < new Date();
               const days = Math.ceil(
                 (due.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
               );
               return (
-                <Link
+                <div
                   key={c.id}
-                  href={c.customer_id ? `/clientes/${c.customer_id}` : "/creditos"}
                   className="block p-4 bg-white rounded-xl border border-[#E8DFD3] hover:border-[#B69A67] transition-colors"
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -101,8 +109,12 @@ export default async function CreditosPage() {
                         )}
                       </div>
                       <p className="text-[10px] text-[#82786E] mt-0.5">
-                        {c.folio} · Vence {due.toLocaleDateString("es-MX")}
+                        {c.folio} · Compra {new Date(c.purchase_date + "T12:00:00").toLocaleDateString("es-MX")} · Vence {due.toLocaleDateString("es-MX")}
                       </p>
+                      <p className="mt-1 text-xs text-[#82786E]">
+                        Teléfono: {c.customer_phone || (c.customer_id ? phoneById.get(c.customer_id) : null) || "No registrado"}
+                      </p>
+                      {c.customer_id && <Link href={`/clientes/${c.customer_id}`} className="mt-2 inline-block text-xs font-medium text-[#8C7049] hover:underline">Ver perfil e historial</Link>}
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-[10px] text-[#82786E] uppercase tracking-wider">
@@ -113,12 +125,70 @@ export default async function CreditosPage() {
                       </p>
                     </div>
                   </div>
-                </Link>
+                  <CreditBreakdown credit={c} />
+                </div>
               );
             })}
+          </div>
+        )}
+        {historical.length > 0 && (
+          <div className="mt-8">
+            <h2 className="mb-3 font-[family-name:var(--font-playfair)] text-xl text-[#292725]">Historial de créditos</h2>
+            <div className="space-y-2">
+              {historical.map((c) => (
+                <div key={c.id} className="rounded-xl border border-[#E8DFD3] bg-white p-4">
+                  <p className="font-medium text-[#292725]">{c.customer_name} · {c.folio}</p>
+                  <p className="mt-1 text-xs text-[#82786E]">
+                    Teléfono: {c.customer_phone || (c.customer_id ? phoneById.get(c.customer_id) : null) || "No registrado"}
+                  </p>
+                  <p className="mt-1 text-xs text-[#82786E]">Compra: {new Date(c.purchase_date + "T12:00:00").toLocaleDateString("es-MX")} · {c.status === "paid" ? "Liquidado" : c.status === "cancelled" ? "Cancelado" : c.status}</p>
+                  {c.customer_id && <Link href={`/clientes/${c.customer_id}`} className="text-xs font-medium text-[#8C7049] hover:underline">Ver perfil e historial</Link>}
+                  <CreditBreakdown credit={c} />
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
     </div>
   );
+}
+
+type CreditRecord = {
+  total: number; subtotal: number; discount: number; deposit: number; paid: number; balance: number;
+  credit_items: { product_name: string; variant_description: string | null; quantity: number; unit_price: number; line_total: number }[];
+  credit_payments: { amount: number; method: string; created_at: string }[];
+};
+const money = (n: number) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(Number(n) || 0);
+
+function CreditBreakdown({ credit: c }: { credit: CreditRecord }) {
+  const methodLabels: Record<string, string> = { cash: "Efectivo", card: "Tarjeta", transfer: "Transferencia", other: "Otro" };
+  return <details className="mt-3 rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] p-3">
+    <summary className="cursor-pointer text-xs font-medium text-[#8C7049]">Ver desglose de compra, abonos y saldo</summary>
+    <div className="mt-3 space-y-2 border-t border-[#E8DFD3] pt-3 text-xs">
+      {(c.credit_items || []).map((it, i) => <div key={i} className="flex justify-between gap-3">
+        <div><p className="font-medium text-[#292725]">{it.product_name}</p>
+          <p className="text-[#82786E]">{it.variant_description} · {it.quantity} × {money(it.unit_price)}</p></div>
+        <span className="shrink-0">{money(it.line_total)}</span>
+      </div>)}
+      <div className="space-y-1 border-t border-[#E8DFD3] pt-2">
+        <div className="flex justify-between"><span>Subtotal</span><span>{money(c.subtotal)}</span></div>
+        {Number(c.discount) > 0 && <div className="flex justify-between"><span>Descuento</span><span>-{money(c.discount)}</span></div>}
+        <div className="flex justify-between font-semibold"><span>Total</span><span>{money(c.total)}</span></div>
+        <div className="flex justify-between"><span>Anticipo</span><span>{money(c.deposit)}</span></div>
+        <div className="flex justify-between"><span>Abonos posteriores</span><span>{money(Math.max(0, Number(c.paid) - Number(c.deposit)))}</span></div>
+        <div className="flex justify-between"><span>Abonado</span><span>{money(c.paid)}</span></div>
+        <div className="flex justify-between font-semibold text-[#8C7049]"><span>Saldo pendiente</span><span>{money(c.balance)}</span></div>
+      </div>
+      <p className="border-t border-[#E8DFD3] pt-2 font-semibold text-[#82786E]">Historial de pagos</p>
+      {(c.credit_payments || []).length
+        ? [...c.credit_payments].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((p, i) => (
+          <div key={i} className="flex justify-between gap-3">
+            <span className="text-[#82786E]">{new Date(p.created_at).toLocaleDateString("es-MX")} · {methodLabels[p.method] || p.method}</span>
+            <span>{money(p.amount)}</span>
+          </div>
+        ))
+        : <p className="text-[#82786E]">Sin pagos registrados</p>}
+    </div>
+  </details>;
 }
