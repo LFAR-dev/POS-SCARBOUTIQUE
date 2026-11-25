@@ -95,6 +95,22 @@ export async function GET() {
  });
 }
 
+/** Limpieza voluntaria del historial de la cuenta actual.
+ * Conserva créditos, productos, reportes y auditoría.
+ */
+export async function DELETE(request: NextRequest) {
+ const origin=request.headers.get("origin");
+ if(origin && origin!==request.nextUrl.origin)
+  return NextResponse.json({error:"Origen no permitido"},{status:403});
+ const supabase=await createClient();
+ const {data:{user}}=await supabase.auth.getUser();
+ if(!user)return NextResponse.json({error:"Sesión expirada"},{status:401});
+ const {error}=await supabase.from("assistant_chat_memory")
+   .delete().eq("user_id",user.id);
+ if(error)return NextResponse.json({error:"No se pudo limpiar el historial"},{status:503});
+ return NextResponse.json({success:true});
+}
+
 export async function POST(request:NextRequest) {
  const origin=request.headers.get("origin");
  if(origin && origin!==request.nextUrl.origin) return NextResponse.json({error:"Origen no permitido"},{status:403});
@@ -132,8 +148,11 @@ export async function POST(request:NextRequest) {
  };
  if(previous && Date.now()-new Date(previous.updated_at).getTime() <
    (previous.mode==="ai"?14:45)*86400000){
+  // La lectura de caché NO renueva su fecha de creación. Así las respuestas
+  // antiguas caducan tras 14 días (IA) o 45 días (guía), incluso si se
+  // consultan muchas veces. Solo regenerar una respuesta renueva updated_at.
   await supabase.from("assistant_chat_memory").update({
-   cached_hits:Math.max(0,previous.cached_hits)+1,updated_at:new Date().toISOString(),
+   cached_hits:Math.max(0,previous.cached_hits)+1,
   }).eq("id",previous.id);
   return NextResponse.json({mode:"memory",reply:previous.answer,
    notice:"Respuesta recuperada de tu historial; no se consumieron tokens de IA."});
