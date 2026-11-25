@@ -12,7 +12,7 @@ import {
   buildStatementPages,
   CreditStatementPage,
   STATEMENT_PAGE_WIDTH,
-} from "./credit-statement-pages";
+} from "./credit-statement-hd-pages";
 
 type Props = {
   customerId: string;
