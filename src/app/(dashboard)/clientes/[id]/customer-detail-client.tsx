@@ -89,6 +89,19 @@ export function CustomerDetailClient({
 
   const activeCredits = initialCredits.filter((c) => c.status === "active");
   const totalBalance = activeCredits.reduce((s, c) => s + Number(c.balance), 0);
+  // Una cuenta visual por clienta, incluso cuando conserva créditos históricos separados.
+  // Los abonos se distribuyen transaccionalmente desde Supabase por el saldo global.
+  const accountCredit: Credit | null = activeCredits.length ? {
+    ...activeCredits[0],
+    total: activeCredits.reduce((n, c) => n + Number(c.total), 0),
+    deposit: activeCredits.reduce((n, c) => n + Number(c.deposit), 0),
+    paid: activeCredits.reduce((n, c) => n + Number(c.paid), 0),
+    balance: totalBalance,
+    purchase_date: activeCredits.reduce((v, c) => c.purchase_date < v ? c.purchase_date : v, activeCredits[0].purchase_date),
+    due_date: activeCredits.reduce((v, c) => c.due_date < v ? c.due_date : v, activeCredits[0].due_date),
+    credit_items: activeCredits.flatMap((c) => c.credit_items),
+    credit_payments: activeCredits.flatMap((c) => c.credit_payments),
+  } : null;
 
   const activeLayaways = layaways.filter((l) => l.status === "active");
   const layawayBalance = activeLayaways.reduce((s, l) => s + Number(l.balance), 0);
@@ -147,7 +160,7 @@ export function CustomerDetailClient({
             className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-[#B69A67] hover:bg-[#A88A5A] text-white text-sm font-medium transition-colors shrink-0"
           >
             <Plus className="w-4 h-4" />
-            Nuevo crédito
+            {accountCredit ? "Agregar productos al crédito" : "Abrir crédito"}
           </button>
         </div>
       </div>
@@ -162,7 +175,7 @@ export function CustomerDetailClient({
             ${totalBalance.toFixed(2)}
           </p>
           <p className="text-[10px] text-[#82786E] mt-0.5">
-            {activeCredits.length} {activeCredits.length === 1 ? "crédito activo" : "créditos activos"}
+            {activeCredits.length > 0 ? "1 cuenta activa" : "Sin créditos activos"}
           </p>
         </div>
         <div className="p-4 rounded-xl bg-[#B69A67]/10 border border-[#B69A67]/30">
@@ -210,14 +223,19 @@ export function CustomerDetailClient({
           </div>
         ) : (
           <div className="space-y-2">
-            {activeCredits.map((c) => (
+            {accountCredit && (
               <CreditCard
-                key={c.id}
-                credit={c}
-                onPayment={() => setPaymentFor(c)}
-                onCancel={() => setCancelFor(c)}
+                credit={accountCredit}
+                onPayment={() => setPaymentFor(accountCredit)}
+                onCancel={activeCredits.length === 1 ? () => setCancelFor(activeCredits[0]) : undefined}
               />
-            ))}
+            )}
+            {activeCredits.length > 1 && (
+              <p className="rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] p-3 text-xs text-[#82786E]">
+                La cuenta reúne {activeCredits.length} créditos anteriores. El abono se descuenta del saldo general;
+                la cancelación individual está desactivada para proteger la contabilidad histórica.
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -264,6 +282,7 @@ export function CustomerDetailClient({
         <NewCreditModal
           customer={customer}
           variants={variants}
+          currentBalance={totalBalance}
           onClose={() => setShowCreditForm(false)}
         />
       )}
@@ -271,6 +290,7 @@ export function CustomerDetailClient({
       {paymentFor && (
         <CreditPaymentModal
           creditId={paymentFor.id}
+          customerId={customer.id}
           folio={paymentFor.folio}
           balance={Number(paymentFor.balance)}
           onClose={() => setPaymentFor(null)}
@@ -294,7 +314,7 @@ function CreditCard({
 }: {
   credit: Credit;
   onPayment: () => void;
-  onCancel: () => void;
+  onCancel?: () => void;
 }) {
   const dueDate = new Date(credit.due_date);
   const today = new Date();
@@ -361,12 +381,14 @@ function CreditCard({
         >
           Registrar abono
         </button>
-        <button
-          onClick={onCancel}
-          className="h-9 px-3 rounded-lg border border-[#E8DFD3] text-[#C67B5C] text-xs font-medium hover:bg-[#C67B5C]/10 transition-colors"
-        >
-          Cancelar
-        </button>
+        {onCancel && (
+          <button
+            onClick={onCancel}
+            className="h-9 px-3 rounded-lg border border-[#E8DFD3] text-[#C67B5C] text-xs font-medium hover:bg-[#C67B5C]/10 transition-colors"
+          >
+            Cancelar
+          </button>
+        )}
       </div>
     </div>
   );
