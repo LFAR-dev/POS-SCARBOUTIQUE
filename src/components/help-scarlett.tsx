@@ -11,7 +11,7 @@ import { submitAssistantReport } from "@/app/(dashboard)/configuracion/ayuda/act
 
 type Message = { id: number; role: "assistant" | "user"; text: string; mode?: "guide" | "ai" | "memory" };
 type ReportKind = "issue" | "improvement" | "question";
-type Config = { ai_available: boolean; voice_enabled: boolean; reports_enabled: boolean; show_support_settings?: boolean; recent?: Array<{question:string;answer:string;mode:"guide"|"ai"}> };
+type Config = { ai_available: boolean; voice_enabled: boolean; reports_enabled: boolean; show_support_settings?: boolean; natural_voice_available?: boolean; recent?: Array<{question:string;answer:string;mode:"guide"|"ai"}> };
 const prompts = [
   "¿Cómo registro un abono?",
   "¿Cómo comparto un PDF?",
@@ -57,6 +57,10 @@ export function HelpScarlett() {
   const drag = useRef<{ pointerId:number; startY:number; startBottom:number; moved:boolean } | null>(null);
   const lastDragAt = useRef(0);
   const latestDockPosition = useRef(112);
+  const naturalAudio = useRef<HTMLAudioElement | null>(null);
+  const naturalAudioUrl = useRef<string | null>(null);
+  const audioRequestId = useRef(0);
+  const naturalAudioCache = useRef<Map<string, Blob>>(new Map());
 
   useEffect(() => {
     // Se guarda por dispositivo: la pestaña conserva su posición sin tapar
@@ -144,6 +148,59 @@ export function HelpScarlett() {
     window.speechSynthesis.speak(utterance);
   }
 
+  function stopNaturalAudio() {
+    audioRequestId.current += 1;
+    if (naturalAudio.current) {
+      naturalAudio.current.pause();
+      naturalAudio.current = null;
+    }
+    if (naturalAudioUrl.current) {
+      URL.revokeObjectURL(naturalAudioUrl.current);
+      naturalAudioUrl.current = null;
+    }
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setSpeaking(false);
+  }
+
+  // La voz premium no se consulta automáticamente: solo al tocar Escuchar.
+  // Si no hay API key o Safari bloquea el audio, se usa la voz gratuita.
+  async function sayPremium(text: string) {
+    if (!config.voice_enabled || !config.natural_voice_available || text.length > 1000) {
+      say(text);
+      return;
+    }
+    stopNaturalAudio();
+    const requestId = audioRequestId.current;
+    setSpeaking(true);
+    try {
+      let file = naturalAudioCache.current.get(text);
+      if (!file) {
+        const response = await fetch("/api/ayuda-scarlett/voz", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("Voz avanzada no disponible");
+        file = await response.blob();
+        if (naturalAudioCache.current.size >= 5) {
+          const first = naturalAudioCache.current.keys().next().value;
+          if (first) naturalAudioCache.current.delete(first);
+        }
+        naturalAudioCache.current.set(text, file);
+      }
+      if (requestId !== audioRequestId.current) return;
+      naturalAudioUrl.current = URL.createObjectURL(file);
+      const player = new Audio(naturalAudioUrl.current);
+      naturalAudio.current = player;
+      player.onended = () => { if (requestId === audioRequestId.current) stopNaturalAudio(); };
+      player.onerror = () => { if (requestId === audioRequestId.current) { stopNaturalAudio(); say(text); } };
+      await player.play();
+    } catch {
+      if (requestId === audioRequestId.current) { stopNaturalAudio(); say(text); }
+    }
+  }
+
   function handleDockPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
     if (event.button !== 0) return;
     drag.current = {
@@ -187,8 +244,7 @@ export function HelpScarlett() {
     if (Date.now() - lastDragAt.current < 300) return;
     if (open) {
       recognition.current?.stop();
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      setSpeaking(false);
+      stopNaturalAudio();
       setOpen(false);
       return;
     }
@@ -214,8 +270,7 @@ export function HelpScarlett() {
     }
     try {
       // Evitar que el micrófono transcriba la voz del propio asistente.
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      setSpeaking(false);
+      stopNaturalAudio();
       const originalDraft = draft.trim();
       const instance = new Constructor();
       instance.lang = "es-MX";
@@ -388,7 +443,7 @@ export function HelpScarlett() {
                         </div>
                       )}
                       {m.role === "assistant" && m.id !== 0 && config.voice_enabled && typeof window !== "undefined" && "speechSynthesis" in window && (
-                        <button type="button" onClick={() => say(m.text)} title="Escuchar respuesta"
+                        <button type="button" onClick={() => { void sayPremium(m.text); }} title={config.natural_voice_available ? "Escuchar con voz natural" : "Escuchar respuesta"}
                           className="mt-2 flex items-center gap-1 text-[11px] text-[#8C7049] underline underline-offset-2">
                           <Volume2 className="h-3 w-3" /> Escuchar
                         </button>
@@ -438,6 +493,9 @@ export function HelpScarlett() {
                     Escuchando y escribiendo. Pulsa el micrófono para detener.
                   </p>
                 )}
+                {config.natural_voice_available && (
+                  <p className="mt-2 text-[10px] text-[#82786E]">Voz natural generada por IA: pulsa «Escuchar». El saludo usa la voz gratuita del dispositivo.</p>
+                )}
                 {config.voice_enabled && typeof window !== "undefined" && "speechSynthesis" in window && (
                   <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#82786E]">
                     <label className="flex items-center gap-1.5">
@@ -445,7 +503,7 @@ export function HelpScarlett() {
                         className="accent-[#B69A67]" />
                       Leer respuestas en voz alta
                     </label>
-                    {speaking && <button type="button" onClick={() => { window.speechSynthesis.cancel(); setSpeaking(false); }}
+                    {speaking && <button type="button" onClick={stopNaturalAudio}
                       className="flex items-center gap-1 text-[#8C7049]">
                       <VolumeX className="h-3 w-3" /> Detener
                     </button>}
