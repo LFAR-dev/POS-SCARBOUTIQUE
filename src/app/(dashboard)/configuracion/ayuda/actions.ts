@@ -23,16 +23,6 @@ export type HelpSettings = {
   monthly_question_limit: number;
 };
 
-export const defaultHelpSettings: HelpSettings = {
-  ai_enabled: false,
-  voice_enabled: true,
-  reports_enabled: true,
-  allow_credit_adjustment: false,
-  allow_product_archive: false,
-  daily_question_limit: 20,
-  monthly_question_limit: 300,
-};
-
 async function currentUser() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
