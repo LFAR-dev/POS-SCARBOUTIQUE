@@ -38,6 +38,7 @@ type AccountItem = {
   quantity: number;
   unit_price: number;
   line_total: number;
+  created_at?: string;
 };
 type AccountPayment = { amount: number; method: string; reference: string | null; created_at: string };
 
@@ -422,6 +423,7 @@ function AccountBreakdown({ total, deposit, paid, balance, items, payments }: {
           <p className="break-words font-medium text-[#292725]">{item.product_name}</p>
           <p>{item.variant_description || item.sku}</p>
           <p>{item.quantity} × {currency(item.unit_price)}</p>
+          {item.created_at && <p>Agregado: {displayDate(item.created_at)}</p>}
         </div>
         <span className="shrink-0 font-medium">{currency(item.line_total)}</span>
       </div>
