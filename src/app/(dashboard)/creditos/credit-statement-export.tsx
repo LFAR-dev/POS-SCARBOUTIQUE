@@ -264,7 +264,7 @@ function CreditStatementModal({ customerId, creditId, onClose }: {
                     <span>{page.width} × {page.height} px</span>
                   </div>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={page.url} alt={"Vista previa de la parte " + (index + 1) + " del estado de cuenta"} className="block h-auto w-full" />
+                  <img src={page.url} loading="lazy" decoding="async" alt={"Vista previa de la parte " + (index + 1) + " del estado de cuenta"} className="block h-auto w-full" />
                   <div className="flex flex-wrap gap-2 p-3">
                     <button type="button" onClick={() => sharePage(index)}
                       className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#B69A67] px-3 text-xs font-semibold text-white hover:bg-[#A88A5A]">
