@@ -1,4 +1,5 @@
 "use client";
 
-// Compatibilidad con los puntos de entrada existentes de Créditos y Clientes.
-export { CreditStatementShareButton } from "./credit-statement-highres";
+// PDF vectorial como formato principal. La alternativa de imágenes PNG HD
+// sigue disponible dentro del modal de estado de cuenta.
+export { CreditStatementShareButton } from "./credit-statement-pdf-share";
