@@ -1,10 +1,21 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { AssistantAdminClient } from "./assistant-admin-client";
-import { defaultHelpSettings, type HelpReport, type HelpSettings } from "./actions";
+import type { HelpReport, HelpSettings } from "./actions";
 import { ArrowLeft, BotMessageSquare, ShieldAlert } from "lucide-react";
 
 export const dynamic = "force-dynamic";
+
+const defaultHelpSettings: HelpSettings = {
+  ai_enabled: false,
+  voice_enabled: true,
+  reports_enabled: true,
+  allow_credit_adjustment: false,
+  allow_product_archive: false,
+  daily_question_limit: 20,
+  monthly_question_limit: 300,
+};
+
 
 export default async function AyudaScarlettSettingsPage() {
   const supabase = await createClient();
