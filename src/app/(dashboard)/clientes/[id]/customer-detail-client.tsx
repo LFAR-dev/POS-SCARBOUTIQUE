@@ -22,6 +22,7 @@ import {
 import { cancelCredit } from "../../creditos/actions";
 import { NewCreditModal } from "../../creditos/new-credit-modal";
 import { CreditPaymentModal } from "../../creditos/payment-modal";
+import { CreditStatementShareButton } from "../../creditos/credit-statement-share";
 
 type Customer = {
   id: string;
@@ -225,11 +226,18 @@ export function CustomerDetailClient({
         ) : (
           <div className="space-y-2">
             {accountCredit && (
-              <CreditCard
-                credit={accountCredit}
-                onPayment={() => setPaymentFor(accountCredit)}
-                onCancel={activeCredits.length === 1 ? () => setCancelFor(activeCredits[0]) : undefined}
-              />
+              <>
+                <CreditCard
+                  credit={accountCredit}
+                  onPayment={() => setPaymentFor(accountCredit)}
+                  onCancel={activeCredits.length === 1 ? () => setCancelFor(activeCredits[0]) : undefined}
+                />
+                <CreditStatementShareButton
+                  customerId={customer.id}
+                  label="Compartir imagen del estado de cuenta"
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#B69A67]/40 bg-[#B69A67]/10 px-3 py-2 text-xs font-semibold text-[#8C7049] transition-colors hover:bg-[#B69A67]/20"
+                />
+              </>
             )}
             {activeCredits.length > 1 && (
               <p className="rounded-lg border border-[#E8DFD3] bg-[#F8F6F2] p-3 text-xs text-[#82786E]">
@@ -249,12 +257,21 @@ export function CustomerDetailClient({
           </h2>
           <div className="space-y-2">
             {nonActiveCredits.map((c) => (
-              <AccountHistoryCard
-                key={c.id} folio={c.folio} date={c.purchase_date}
-                dueDate={c.due_date} status={c.status} total={c.total}
-                deposit={c.deposit} paid={c.paid} balance={c.balance}
-                items={c.credit_items} payments={c.credit_payments}
-              />
+              <div key={c.id} className="space-y-2">
+                <AccountHistoryCard
+                  folio={c.folio} date={c.purchase_date}
+                  dueDate={c.due_date} status={c.status} total={c.total}
+                  deposit={c.deposit} paid={c.paid} balance={c.balance}
+                  items={c.credit_items} payments={c.credit_payments}
+                />
+                {c.status === "paid" && (
+                  <CreditStatementShareButton
+                    customerId={customer.id}
+                    creditId={c.id}
+                    label="Compartir comprobante liquidado"
+                  />
+                )}
+              </div>
             ))}
           </div>
         </div>
