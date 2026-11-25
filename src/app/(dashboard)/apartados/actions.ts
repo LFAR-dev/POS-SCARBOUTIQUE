@@ -275,3 +275,85 @@ export async function linkLayawayCustomer(layawayId: string) {
   revalidatePath("/clientes/" + customer.id);
   return { success: true, customerId: customer.id };
 }
+
+
+export type ExchangeLayawayItemInput = {
+  layaway_id: string;
+  old_item_id: string;
+  new_variant_id: string;
+  quantity: number;
+  expected_old_quantity: number;
+  expected_old_price: number;
+  expected_new_price: number;
+  expected_total: number;
+  expected_paid: number;
+  reason: string;
+  request_id: string;
+};
+
+const isUuid = (id: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+const hasCents = (value: number) =>
+  Number.isFinite(value) && value >= 0 && Math.abs(value * 100 - Math.round(value * 100)) < 0.00001;
+
+/**
+ * Sustitución atómica: una prenda vuelve al inventario y otra queda reservada.
+ * Las cantidades abonadas y cada renglón de layaway_payments permanecen intactos.
+ * Toda la modificación ocurre en UNA función SQL con bloqueos, auditoría e idempotencia.
+ */
+export async function exchangeLayawayItem(input: ExchangeLayawayItemInput) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Tu sesión ha expirado. Inicia sesión nuevamente." };
+
+  if (![input.layaway_id, input.old_item_id, input.new_variant_id, input.request_id].every(isUuid)) {
+    return { error: "Los identificadores del cambio no son válidos." };
+  }
+  if (
+    !Number.isSafeInteger(input.quantity) ||
+    !Number.isSafeInteger(input.expected_old_quantity) ||
+    input.quantity <= 0 ||
+    input.expected_old_quantity < input.quantity ||
+    ![
+      input.expected_old_price, input.expected_new_price,
+      input.expected_total, input.expected_paid,
+    ].every(hasCents)
+  ) {
+    return { error: "Revisa cantidad, precios e importes antes de cambiar la prenda." };
+  }
+  const reason = input.reason?.trim();
+  if (!reason || reason.length < 8 || reason.length > 400) {
+    return { error: "Indica un motivo de 8 a 400 caracteres." };
+  }
+
+  const { data, error } = await supabase.rpc("exchange_layaway_item", {
+    p_layaway_id: input.layaway_id,
+    p_old_item_id: input.old_item_id,
+    p_new_variant_id: input.new_variant_id,
+    p_quantity: input.quantity,
+    p_expected_old_quantity: input.expected_old_quantity,
+    p_expected_old_price: input.expected_old_price,
+    p_expected_new_price: input.expected_new_price,
+    p_expected_total: input.expected_total,
+    p_expected_paid: input.expected_paid,
+    p_reason: reason,
+    p_request_id: input.request_id,
+  });
+
+  if (error) return { error: error.message };
+  const result = data as {
+    success?: boolean;
+    duplicate?: boolean;
+    total?: number;
+    paid?: number;
+    balance?: number;
+    status?: string;
+  } | null;
+  if (!result?.success) return { error: "No se pudo confirmar el cambio de prenda." };
+
+  revalidatePath("/apartados");
+  revalidatePath("/productos");
+  revalidatePath("/pos");
+  revalidatePath("/clientes");
+  return { success: true, result };
+}
