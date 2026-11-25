@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import {
   BotMessageSquare, CheckCircle2, CircleHelp, FileWarning, Lightbulb,
@@ -11,20 +11,21 @@ import { submitAssistantReport } from "@/app/(dashboard)/configuracion/ayuda/act
 
 type Message = { id: number; role: "assistant" | "user"; text: string; mode?: "guide" | "ai" | "memory" };
 type ReportKind = "issue" | "improvement" | "question";
-type Config = { ai_available: boolean; voice_enabled: boolean; reports_enabled: boolean; recent?: Array<{question:string;answer:string;mode:"guide"|"ai"}> };
+type Config = { ai_available: boolean; voice_enabled: boolean; reports_enabled: boolean; show_support_settings?: boolean; recent?: Array<{question:string;answer:string;mode:"guide"|"ai"}> };
 const prompts = [
   "¿Cómo registro un abono?",
   "¿Cómo comparto un PDF?",
   "¿Cómo agrego productos?",
   "¿Cómo reviso el inventario?",
 ];
-const greeting = "¡Hola! Soy Ayuda Scarlett ✨. Puedo orientarte con créditos, ventas, productos y apartados. Si detectas un error o tienes una idea, puedes enviarla en la pestaña Reportar.";
+const greeting = "¡Hola, Scarlett! ¿En qué te puedo ayudar el día de hoy?";
 
+type SpeechRecognitionResultLike = ArrayLike<{ transcript: string }> & { isFinal?: boolean };
 type SpeechRecognitionRuntime = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
-  onresult: null | ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void);
+  onresult: null | ((ev: { results: ArrayLike<SpeechRecognitionResultLike> }) => void);
   onerror: null | (() => void);
   onend: null | (() => void);
   start: () => void;
@@ -52,6 +53,25 @@ export function HelpScarlett() {
   const latestId = useRef(0);
   const recognition = useRef<SpeechRecognitionRuntime | null>(null);
   const [micSupported, setMicSupported] = useState(false);
+  const [dockBottom, setDockBottom] = useState(112);
+  const drag = useRef<{ pointerId:number; startY:number; startBottom:number; moved:boolean } | null>(null);
+  const lastDragAt = useRef(0);
+  const latestDockPosition = useRef(112);
+
+  useEffect(() => {
+    // Se guarda por dispositivo: la pestaña conserva su posición sin tapar
+    // acciones del POS, incluso al cambiar de pantalla o actualizar la página.
+    try {
+      const saved = Number(window.localStorage.getItem("scarlett-help-dock-bottom"));
+      if (Number.isFinite(saved) && saved > 0) {
+        const restored = Math.max(76, Math.min(saved, Math.max(76, window.innerHeight - 88)));
+        latestDockPosition.current = restored;
+        setDockBottom(restored);
+      }
+    } catch {
+      // La pestaña sigue funcionando si el navegador bloquea almacenamiento.
+    }
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -89,20 +109,94 @@ export function HelpScarlett() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, sending]);
 
+  function chooseSpanishVoice(): SpeechSynthesisVoice | undefined {
+    if (!("speechSynthesis" in window)) return undefined;
+    const voices = window.speechSynthesis.getVoices();
+    const spanish = voices.filter(voice => voice.lang.toLowerCase().startsWith("es"));
+    // Preferir voces naturales femeninas disponibles en el dispositivo:
+    // iPhone/Mac (Paulina, Mónica, Luciana) y Windows (Dalia Natural).
+    const score = (voice: SpeechSynthesisVoice) => {
+      const name = voice.name.toLowerCase();
+      let points = voice.lang.toLowerCase() === "es-mx" ? 55 : 20;
+      if (/natural|neural|enhanced|premium|mejorada/.test(name)) points += 65;
+      if (/paulina|m[oó]nica|luciana|dalia|ximena|sabina|marisol|luc[ií]a|elena/.test(name)) points += 45;
+      if (/compact|comprimida|male|masculin/.test(name)) points -= 60;
+      return points;
+    };
+    return spanish.sort((a, b) => score(b) - score(a))[0];
+  }
+
   function say(text: string) {
     if (!("speechSynthesis" in window) || !config.voice_enabled) return;
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text.slice(0, 1600));
+    const utterance = new SpeechSynthesisUtterance(text.replace(/✨/g, "").slice(0, 1300));
     utterance.lang = "es-MX";
-    utterance.rate = 0.94;
-    utterance.pitch = 1.03;
-    const spanish = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith("es"));
-    if (spanish) utterance.voice = spanish;
+    utterance.rate = 0.97;
+    utterance.pitch = 1.0;
+    utterance.volume = 0.95;
+    const natural = chooseSpanishVoice();
+    if (natural) utterance.voice = natural;
     utterance.onend = () => setSpeaking(false);
     utterance.onerror = () => setSpeaking(false);
     setSpeaking(true);
+    // Se llama directamente desde el clic para cumplir la activación
+    // de audio de Safari iOS y evitar consumo de API de voz.
     window.speechSynthesis.speak(utterance);
   }
+
+  function handleDockPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0) return;
+    drag.current = {
+      pointerId: event.pointerId, startY: event.clientY,
+      startBottom: dockBottom, moved: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handleDockPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
+    const state = drag.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    if (Math.abs(event.clientY - state.startY) > 7) state.moved = true;
+    if (!state.moved) return;
+    // Anclado al lateral derecho: se arrastra solo hacia arriba o abajo.
+    const availableHeight = window.visualViewport?.height ?? window.innerHeight;
+    const next = Math.max(76, Math.min(availableHeight - 76,
+      state.startBottom + state.startY - event.clientY));
+    latestDockPosition.current = Math.round(next);
+    setDockBottom(Math.round(next));
+  }
+
+  function handleDockPointerUp(event: ReactPointerEvent<HTMLButtonElement>) {
+    const state = drag.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    if (state.moved) {
+      lastDragAt.current = Date.now();
+      try {
+        window.localStorage.setItem("scarlett-help-dock-bottom", String(latestDockPosition.current));
+      } catch { /* Sin almacenamiento persistente, continúa funcionando. */ }
+    }
+    drag.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  function handleDockClick() {
+    // Algunos navegadores no emiten click después de arrastrar. Un umbral
+    // temporal evita que el siguiente toque válido quede bloqueado.
+    if (Date.now() - lastDragAt.current < 300) return;
+    if (open) {
+      recognition.current?.stop();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      setSpeaking(false);
+      setOpen(false);
+      return;
+    }
+    setTab("chat");
+    setOpen(true);
+    say(greeting);
+  }
+
   function toggleListening() {
     if (listening) {
       recognition.current?.stop();
@@ -115,28 +209,42 @@ export function HelpScarlett() {
     };
     const Constructor = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Constructor || !config.voice_enabled) {
-      setError("Tu navegador no admite dictado. Puedes escribir tu pregunta.");
+      setError("El dictado no está disponible en este navegador. Puedes escribir tu pregunta.");
       return;
     }
     try {
+      // Evitar que el micrófono transcriba la voz del propio asistente.
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      setSpeaking(false);
+      const originalDraft = draft.trim();
       const instance = new Constructor();
       instance.lang = "es-MX";
       instance.continuous = false;
-      instance.interimResults = false;
-      instance.onresult = e => {
-        const heard = e.results[0]?.[0]?.transcript;
-        if (heard) setDraft(v => (v ? v + " " : "") + heard);
+      instance.interimResults = true;
+      instance.onresult = event => {
+        const allParts: string[] = [];
+        for (let i = 0; i < event.results.length; i++) {
+          const text = event.results[i]?.[0]?.transcript?.trim();
+          if (text) allParts.push(text);
+        }
+        const heard = allParts.join(" ").trim();
+        // Reemplazar la transcripción parcial mientras habla; no duplicarla.
+        setDraft([originalDraft, heard].filter(Boolean).join(" ").slice(0, 1800));
       };
       instance.onerror = () => {
         setListening(false);
-        setError("No se pudo usar el micrófono. Comprueba los permisos del navegador.");
+        setError("No se pudo usar el micrófono. Revisa el permiso de Safari o del navegador.");
       };
-      instance.onend = () => setListening(false);
+      instance.onend = () => {
+        setListening(false);
+        recognition.current = null;
+      };
       recognition.current = instance;
       instance.start();
       setListening(true);
       setError("");
     } catch {
+      setListening(false);
       setError("No se pudo activar el micrófono.");
     }
   }
@@ -198,17 +306,25 @@ export function HelpScarlett() {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(o => !o)}
-        aria-label={open ? "Cerrar Ayuda Scarlett" : "Abrir Ayuda Scarlett"}
+      <button type="button"
+        onClick={handleDockClick}
+        onPointerDown={handleDockPointerDown}
+        onPointerMove={handleDockPointerMove}
+        onPointerUp={handleDockPointerUp}
+        onPointerCancel={handleDockPointerUp}
+        style={{ bottom: dockBottom + "px", touchAction: "none" }}
+        aria-label={open ? "Cerrar Ayuda Scarlett" : "Abrir Ayuda Scarlett; arrastra la pestaña para moverla"}
         aria-expanded={open}
-        className="group fixed bottom-[max(18px,env(safe-area-inset-bottom))] right-4 z-[80] flex h-14 w-14 items-center justify-center rounded-[20px] border border-white/60 bg-gradient-to-br from-[#BEA479] to-[#8C7049] text-white shadow-[0_10px_32px_rgba(105,77,45,0.28)] transition-all hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B69A67] sm:bottom-6 sm:right-6">
-        <span aria-hidden className="absolute inset-0 rounded-[20px] ring-2 ring-[#B69A67]/25 motion-safe:animate-pulse" />
-        {open ? <X className="relative h-6 w-6" /> : (
+        title={open ? "Cerrar asistente" : "Ayuda Scarlett · Toca para hablar o arrastra para mover"}
+        className="group fixed right-0 z-[80] flex h-[66px] w-[49px] select-none flex-col items-center justify-center gap-0.5 rounded-l-[17px] border border-r-0 border-white/70 bg-gradient-to-br from-[#BFA67F] to-[#8C7049] text-white shadow-[0_10px_26px_rgba(105,77,45,0.25)] transition-[box-shadow,background-color] hover:shadow-lg active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B69A67]">
+        {open ? <X className="relative h-5 w-5" /> : (
           <span className="relative">
-            <BotMessageSquare className="h-7 w-7 motion-safe:group-hover:-rotate-6 motion-safe:transition-transform" />
-            <Sparkles className="absolute -right-2 -top-2 h-3.5 w-3.5 motion-safe:animate-pulse" />
+            <BotMessageSquare className="h-6 w-6 motion-safe:group-hover:-rotate-6 motion-safe:transition-transform" />
+            <Sparkles className="absolute -right-2 -top-2 h-3 w-3 motion-safe:animate-pulse" />
           </span>
         )}
+        <span className="text-[9px] font-semibold tracking-wide">{open ? "Cerrar" : "Ayuda"}</span>
+        <span aria-hidden="true" className="absolute left-[2px] top-1/2 -translate-y-1/2 text-[10px] text-white/60">⋮</span>
       </button>
       {open && (
         <section role="dialog" aria-modal="true" aria-label="Ayuda Scarlett"
@@ -225,11 +341,13 @@ export function HelpScarlett() {
                   <p className="text-[11px] text-[#82786E]">{config.ai_available ? "Asistente inteligente disponible" : "Guía del sistema y soporte"}</p>
                 </div>
               </div>
-              <Link href="/configuracion/ayuda" onClick={() => setOpen(false)}
-                title="Configuración de ayuda y reportes" aria-label="Configuración de Ayuda Scarlett"
-                className="rounded-lg p-2 text-[#8C7049] hover:bg-[#F0EBE3]">
-                <Settings2 className="h-5 w-5" />
-              </Link>
+              {config.show_support_settings && (
+                <Link href="/configuracion/ayuda" onClick={() => setOpen(false)}
+                  title="Panel técnico de Ayuda Scarlett" aria-label="Panel técnico de Ayuda Scarlett"
+                  className="rounded-lg p-2 text-[#8C7049] hover:bg-[#F0EBE3]">
+                  <Settings2 className="h-5 w-5" />
+                </Link>
+              )}
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-[#F0EBE3]/60 p-1">
               <button type="button" onClick={() => { setTab("chat"); setError(""); }}
@@ -295,13 +413,16 @@ export function HelpScarlett() {
                 {error && <p role="status" className="mb-2 rounded-lg bg-[#FAF3E8] p-2 text-[11px] text-[#8C7049]">{error}</p>}
                 <form onSubmit={e => { e.preventDefault(); void ask(draft); }} className="flex items-end gap-2">
                   <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={2} maxLength={1800}
-                    placeholder="¿En qué puedo ayudarte?"
+                    placeholder={listening ? "Escuchando… el texto aparece mientras hablas" : "¿En qué puedo ayudarte?"}
                     aria-label="Tu pregunta"
                     className="min-w-0 flex-1 resize-none rounded-xl border border-[#E8DFD3] bg-[#F8F6F2] p-2.5 text-[13px] text-[#292725] outline-none focus:border-[#B69A67]" />
                   {config.voice_enabled && micSupported && (
-                    <button type="button" onClick={toggleListening} title={listening ? "Detener dictado" : "Dictar pregunta"}
+                    <button type="button" onClick={toggleListening}
+                      aria-label={listening ? "Detener dictado" : "Empezar dictado, texto en tiempo real"}
+                      aria-pressed={listening}
+                      title={listening ? "Detener dictado" : "Habla: las palabras aparecerán mientras hablas"}
                       className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E8DFD3] " +
-                        (listening ? "bg-[#C67B5C]/20 text-[#C67B5C]" : "bg-white text-[#8C7049]")}>
+                        (listening ? "bg-[#C67B5C]/20 text-[#C67B5C] motion-safe:animate-pulse" : "bg-white text-[#8C7049]")}>
                       {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
                     </button>
                   )}
@@ -311,6 +432,12 @@ export function HelpScarlett() {
                     <Send className="h-4 w-4" />
                   </button>
                 </form>
+                {listening && (
+                  <p role="status" aria-live="polite" className="mt-2 flex items-center gap-2 text-[11px] text-[#A34E3B]">
+                    <span className="h-2 w-2 rounded-full bg-[#C67B5C] motion-safe:animate-pulse" />
+                    Escuchando y escribiendo. Pulsa el micrófono para detener.
+                  </p>
+                )}
                 {config.voice_enabled && typeof window !== "undefined" && "speechSynthesis" in window && (
                   <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#82786E]">
                     <label className="flex items-center gap-1.5">

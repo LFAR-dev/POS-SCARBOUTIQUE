@@ -7,11 +7,10 @@ export const dynamic = "force-dynamic";
 export default async function ConfiguracionPage() {
   const supabase = await createClient();
 
-  const { data: settings } = await supabase
-    .from("business_settings")
-    .select("*")
-    .eq("id", 1)
-    .single();
+  const [{ data: settings }, { data: ownerAccess }] = await Promise.all([
+    supabase.from("business_settings").select("*").eq("id", 1).single(),
+    supabase.rpc("is_scarlett_support_owner"),
+  ]);
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">
@@ -25,6 +24,7 @@ export default async function ConfiguracionPage() {
           </p>
         </div>
 
+        {ownerAccess === true && (
         <Link href="/configuracion/ayuda" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-[#B69A67]/40 bg-white p-4 transition-colors hover:bg-[#FBF8F3]">
           <span>
             <span className="block text-sm font-semibold text-[#292725]">✨ Ayuda Scarlett · Asistente inteligente</span>
@@ -32,6 +32,7 @@ export default async function ConfiguracionPage() {
           </span>
           <span className="shrink-0 text-lg text-[#B69A67]" aria-hidden="true">›</span>
         </Link>
+        )}
         <SettingsClient settings={settings} />
       </div>
     </div>
