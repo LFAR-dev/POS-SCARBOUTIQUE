@@ -31,7 +31,7 @@ export async function createCredit(input: CreateCreditInput) {
     .eq("status", "open")
     .maybeSingle();
 
-  const { data, error } = await supabase.rpc("process_credit", {
+  const { data, error } = await supabase.rpc("process_customer_credit", {
     p_user_id: user.id,
     p_cash_session_id: openSession?.id ?? null,
     p_customer_id: input.customer_id,
@@ -66,6 +66,7 @@ export async function createCredit(input: CreateCreditInput) {
   revalidatePath("/creditos");
   revalidatePath("/productos");
   revalidatePath("/pos");
+  if (input.customer_id) revalidatePath("/clientes/" + input.customer_id);
 
   return {
     success: true,
@@ -120,4 +121,37 @@ export async function cancelCredit(creditId: string, reason: string) {
   revalidatePath("/creditos");
   revalidatePath("/productos");
   return { success: true };
+}
+
+/**
+ * Abono único a la cuenta de la clienta.
+ * Supabase lo distribuye de forma atómica entre créditos anteriores abiertos.
+ */
+export async function registerCustomerCreditPayment(
+  customerId: string,
+  amount: number,
+  method: "cash" | "card" | "transfer" | "other",
+  reference: string | null,
+  idempotencyKey: string
+) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "No autenticado" };
+  if (!customerId) return { error: "Clienta no identificada" };
+  if (!Number.isFinite(amount) || amount <= 0) return { error: "Monto inválido" };
+
+  const { data, error } = await supabase.rpc("register_customer_credit_payment", {
+    p_customer_id: customerId,
+    p_amount: amount,
+    p_method: method,
+    p_user_id: user.id,
+    p_reference: reference,
+    p_idempotency_key: idempotencyKey,
+  });
+  if (error) return { error: error.message };
+  revalidatePath("/clientes/" + customerId);
+  revalidatePath("/clientes");
+  revalidatePath("/creditos");
+  revalidatePath("/caja");
+  return { success: true, result: data };
 }
