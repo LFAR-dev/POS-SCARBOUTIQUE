@@ -5,7 +5,7 @@ import Link from "next/link";
 import {
   BotMessageSquare, CheckCircle2, CircleHelp, FileWarning, Lightbulb,
   Loader2, MessageCircleQuestion, Mic, MicOff, Send, Settings2,
-  Sparkles, Volume2, VolumeX, X,
+  Sparkles, Trash2, Volume2, VolumeX, X,
 } from "lucide-react";
 import { submitAssistantReport } from "@/app/(dashboard)/configuracion/ayuda/actions";
 
@@ -164,6 +164,20 @@ export function HelpScarlett() {
     } finally { setSending(false); }
   }
 
+  async function clearHistory() {
+    if (!window.confirm("¿Borrar las preguntas guardadas de Ayuda Scarlett? No se borrarán reportes ni datos de ventas.")) return;
+    setError("");
+    try {
+      const response = await fetch("/api/ayuda-scarlett", { method: "DELETE" });
+      if (!response.ok) throw new Error("No se pudo borrar el historial de esta cuenta.");
+      setMessages([{ id: 0, role: "assistant", text: greeting, mode: "guide" }]);
+      latestId.current = 0;
+      setError("Se eliminó el historial de esta cuenta.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Error al borrar el historial.");
+    }
+  }
+
   function sendReport() {
     setError("");
     setReportResult("");
@@ -234,6 +248,16 @@ export function HelpScarlett() {
           {tab === "chat" ? (
             <>
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4">
+                <div className="flex items-center justify-between gap-2 text-[10px] text-[#82786E]">
+                  <span>Memoria privada: sin costo al reutilizar respuestas</span>
+                  {messages.length > 1 && (
+                    <button type="button" onClick={() => { void clearHistory(); }}
+                      className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[#8C7049] hover:bg-[#F0EBE3]"
+                      title="Borrar historial guardado">
+                      <Trash2 className="h-3 w-3" /> Limpiar
+                    </button>
+                  )}
+                </div>
                 {messages.map(m => (
                   <div key={m.id} className={"flex " + (m.role === "user" ? "justify-end" : "justify-start")}>
                     <div className={"max-w-[91%] rounded-2xl px-3 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap " +

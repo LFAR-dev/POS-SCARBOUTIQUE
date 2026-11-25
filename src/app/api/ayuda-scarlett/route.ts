@@ -95,6 +95,20 @@ export async function GET() {
  });
 }
 
+/** Borra solamente las preguntas y respuestas del usuario autenticado. */
+export async function DELETE(request: NextRequest) {
+ const origin=request.headers.get("origin");
+ if(origin && origin!==request.nextUrl.origin)
+  return NextResponse.json({error:"Origen no permitido"},{status:403});
+ const supabase=await createClient();
+ const {data:{user}}=await supabase.auth.getUser();
+ if(!user) return NextResponse.json({error:"No autenticado"},{status:401});
+ const {error}=await supabase.from("assistant_chat_memory")
+  .delete().eq("user_id",user.id);
+ if(error) return NextResponse.json({error:"No fue posible limpiar tu historial"},{status:503});
+ return NextResponse.json({success:true});
+}
+
 export async function POST(request:NextRequest) {
  const origin=request.headers.get("origin");
  if(origin && origin!==request.nextUrl.origin) return NextResponse.json({error:"Origen no permitido"},{status:403});
