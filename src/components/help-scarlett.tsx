@@ -11,7 +11,7 @@ import { submitAssistantReport } from "@/app/(dashboard)/configuracion/ayuda/act
 
 type Message = { id: number; role: "assistant" | "user"; text: string; mode?: "guide" | "ai" | "memory" };
 type ReportKind = "issue" | "improvement" | "question";
-type Config = { ai_available: boolean; voice_enabled: boolean; reports_enabled: boolean; show_support_settings?: boolean; recent?: Array<{question:string;answer:string;mode:"guide"|"ai"}> };
+type Config = { ai_available: boolean; voice_enabled: boolean; reports_enabled: boolean; show_support_settings?: boolean; natural_voice_available?: boolean; recent?: Array<{question:string;answer:string;mode:"guide"|"ai"}> };
 const prompts = [
   "¿Cómo registro un abono?",
   "¿Cómo comparto un PDF?",
@@ -55,22 +55,29 @@ export function HelpScarlett() {
   const [micSupported, setMicSupported] = useState(false);
   const [dockBottom, setDockBottom] = useState(112);
   const drag = useRef<{ pointerId:number; startY:number; startBottom:number; moved:boolean } | null>(null);
-  const lastDragAt = useRef(0);
+  const ignoreClickAfterDrag = useRef(false);
   const latestDockPosition = useRef(112);
+  const [naturalAudioNeedsTap, setNaturalAudioNeedsTap] = useState(false);
+  const naturalAudio = useRef<HTMLAudioElement | null>(null);
+  const naturalAudioUrl = useRef<string | null>(null);
+  const audioRequestId = useRef(0);
+  const naturalAudioCache = useRef<Map<string, Blob>>(new Map());
 
   useEffect(() => {
-    // Se guarda por dispositivo: la pestaña conserva su posición sin tapar
-    // acciones del POS, incluso al cambiar de pantalla o actualizar la página.
+    // Leer la posición externa tras el montaje, sin actualizar estado
+    // sincrónicamente dentro del efecto de React.
+    let frame: number | undefined;
     try {
       const saved = Number(window.localStorage.getItem("scarlett-help-dock-bottom"));
       if (Number.isFinite(saved) && saved > 0) {
         const restored = Math.max(76, Math.min(saved, Math.max(76, window.innerHeight - 88)));
         latestDockPosition.current = restored;
-        setDockBottom(restored);
+        frame = window.requestAnimationFrame(() => setDockBottom(restored));
       }
     } catch {
-      // La pestaña sigue funcionando si el navegador bloquea almacenamiento.
+      // Safari en modo privado puede bloquear localStorage.
     }
+    return () => { if (frame !== undefined) window.cancelAnimationFrame(frame); };
   }, []);
 
   useEffect(() => {
@@ -98,8 +105,11 @@ export function HelpScarlett() {
       SpeechRecognition?: SpeechRecognitionConstructor;
       webkitSpeechRecognition?: SpeechRecognitionConstructor;
     };
-    setMicSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    const capabilitiesFrame = window.requestAnimationFrame(() => {
+      setMicSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    });
     return () => {
+      window.cancelAnimationFrame(capabilitiesFrame);
       recognition.current?.stop();
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
@@ -144,6 +154,71 @@ export function HelpScarlett() {
     window.speechSynthesis.speak(utterance);
   }
 
+  function stopNaturalAudio() {
+    audioRequestId.current += 1;
+    setNaturalAudioNeedsTap(false);
+    if (naturalAudio.current) {
+      naturalAudio.current.pause();
+      naturalAudio.current = null;
+    }
+    if (naturalAudioUrl.current) {
+      URL.revokeObjectURL(naturalAudioUrl.current);
+      naturalAudioUrl.current = null;
+    }
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setSpeaking(false);
+  }
+
+  // La voz premium no se consulta automáticamente: solo al tocar Escuchar.
+  // Si no hay API key o Safari bloquea el audio, se usa la voz gratuita.
+  async function sayPremium(text: string) {
+    if (!config.voice_enabled || !config.natural_voice_available || text.length > 1000) {
+      say(text);
+      return;
+    }
+    stopNaturalAudio();
+    const requestId = audioRequestId.current;
+    setSpeaking(true);
+    try {
+      let file = naturalAudioCache.current.get(text);
+      if (!file) {
+        const response = await fetch("/api/ayuda-scarlett/voz", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("Voz avanzada no disponible");
+        file = await response.blob();
+        if (naturalAudioCache.current.size >= 5) {
+          const first = naturalAudioCache.current.keys().next().value;
+          if (first) naturalAudioCache.current.delete(first);
+        }
+        naturalAudioCache.current.set(text, file);
+      }
+      if (requestId !== audioRequestId.current) return;
+      naturalAudioUrl.current = URL.createObjectURL(file);
+      const player = new Audio(naturalAudioUrl.current);
+      naturalAudio.current = player;
+      player.onended = () => { if (requestId === audioRequestId.current) stopNaturalAudio(); };
+      player.onerror = () => { if (requestId === audioRequestId.current) { stopNaturalAudio(); say(text); } };
+      try {
+        await player.play();
+      } catch (playbackError) {
+        // Safari de iPhone puede exigir un segundo gesto tras una descarga
+        // asíncrona. Conservamos el audio listo y mostramos un botón táctil.
+        if (playbackError instanceof Error && playbackError.name === "NotAllowedError") {
+          setSpeaking(false);
+          setNaturalAudioNeedsTap(true);
+          return;
+        }
+        throw playbackError;
+      }
+    } catch {
+      if (requestId === audioRequestId.current) { stopNaturalAudio(); say(text); }
+    }
+  }
+
   function handleDockPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
     if (event.button !== 0) return;
     drag.current = {
@@ -170,7 +245,10 @@ export function HelpScarlett() {
     const state = drag.current;
     if (!state || state.pointerId !== event.pointerId) return;
     if (state.moved) {
-      lastDragAt.current = Date.now();
+      ignoreClickAfterDrag.current = true;
+      // El click sintético posterior a soltar debe ignorarse, pero no
+      // el siguiente toque legítimo de la clienta.
+      window.setTimeout(() => { ignoreClickAfterDrag.current = false; }, 350);
       try {
         window.localStorage.setItem("scarlett-help-dock-bottom", String(latestDockPosition.current));
       } catch { /* Sin almacenamiento persistente, continúa funcionando. */ }
@@ -182,13 +260,14 @@ export function HelpScarlett() {
   }
 
   function handleDockClick() {
-    // Algunos navegadores no emiten click después de arrastrar. Un umbral
-    // temporal evita que el siguiente toque válido quede bloqueado.
-    if (Date.now() - lastDragAt.current < 300) return;
+    // Ignorar solo el click sintético de un arrastre.
+    if (ignoreClickAfterDrag.current) {
+      ignoreClickAfterDrag.current = false;
+      return;
+    }
     if (open) {
       recognition.current?.stop();
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      setSpeaking(false);
+      stopNaturalAudio();
       setOpen(false);
       return;
     }
@@ -214,8 +293,7 @@ export function HelpScarlett() {
     }
     try {
       // Evitar que el micrófono transcriba la voz del propio asistente.
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      setSpeaking(false);
+      stopNaturalAudio();
       const originalDraft = draft.trim();
       const instance = new Constructor();
       instance.lang = "es-MX";
@@ -328,7 +406,7 @@ export function HelpScarlett() {
       </button>
       {open && (
         <section role="dialog" aria-modal="true" aria-label="Ayuda Scarlett"
-          className="fixed bottom-[calc(85px+env(safe-area-inset-bottom))] right-2 z-[79] flex h-[min(75dvh,640px)] max-h-[calc(100dvh-105px-env(safe-area-inset-bottom))] w-[calc(100vw-16px)] max-w-[420px] flex-col overflow-hidden rounded-2xl border border-[#E8DFD3] bg-[#FFFEFC] shadow-[0_20px_60px_rgba(39,28,18,0.24)] sm:bottom-24 sm:right-6">
+          className="fixed bottom-[max(8px,env(safe-area-inset-bottom))] right-2 z-[79] flex h-[min(84dvh,650px)] max-h-[calc(100dvh-16px-env(safe-area-inset-bottom))] w-[calc(100vw-16px)] max-w-[420px] flex-col overflow-hidden rounded-2xl border border-[#E8DFD3] bg-[#FFFEFC] shadow-[0_20px_60px_rgba(39,28,18,0.24)] sm:bottom-24 sm:right-6">
           <header className="shrink-0 border-b border-[#E8DFD3] bg-gradient-to-r from-[#FBF8F3] to-white px-4 pb-3 pt-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -388,7 +466,7 @@ export function HelpScarlett() {
                         </div>
                       )}
                       {m.role === "assistant" && m.id !== 0 && config.voice_enabled && typeof window !== "undefined" && "speechSynthesis" in window && (
-                        <button type="button" onClick={() => say(m.text)} title="Escuchar respuesta"
+                        <button type="button" onClick={() => { void sayPremium(m.text); }} title={config.natural_voice_available ? "Escuchar con voz natural" : "Escuchar respuesta"}
                           className="mt-2 flex items-center gap-1 text-[11px] text-[#8C7049] underline underline-offset-2">
                           <Volume2 className="h-3 w-3" /> Escuchar
                         </button>
@@ -438,6 +516,20 @@ export function HelpScarlett() {
                     Escuchando y escribiendo. Pulsa el micrófono para detener.
                   </p>
                 )}
+                {naturalAudioNeedsTap && (
+                  <button type="button" className="mb-2 inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#B69A67]/50 bg-[#FAF8F4] px-3 text-xs font-semibold text-[#8C7049]"
+                    onClick={() => {
+                      const audio = naturalAudio.current;
+                      if (!audio) return;
+                      void audio.play().then(() => { setNaturalAudioNeedsTap(false); setSpeaking(true); })
+                        .catch(() => { stopNaturalAudio(); setError("No se pudo reproducir el audio. Usa la voz del dispositivo."); });
+                    }}>
+                    <Volume2 className="h-4 w-4" /> Reproducir voz natural
+                  </button>
+                )}
+                {config.natural_voice_available && (
+                  <p className="mt-2 text-[10px] text-[#82786E]">Voz natural generada por IA: pulsa «Escuchar». El saludo usa la voz gratuita del dispositivo.</p>
+                )}
                 {config.voice_enabled && typeof window !== "undefined" && "speechSynthesis" in window && (
                   <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#82786E]">
                     <label className="flex items-center gap-1.5">
@@ -445,7 +537,7 @@ export function HelpScarlett() {
                         className="accent-[#B69A67]" />
                       Leer respuestas en voz alta
                     </label>
-                    {speaking && <button type="button" onClick={() => { window.speechSynthesis.cancel(); setSpeaking(false); }}
+                    {speaking && <button type="button" onClick={stopNaturalAudio}
                       className="flex items-center gap-1 text-[#8C7049]">
                       <VolumeX className="h-3 w-3" /> Detener
                     </button>}
