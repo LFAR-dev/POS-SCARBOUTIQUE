@@ -169,8 +169,8 @@ BEGIN
   IF v_total < 0 THEN
     RAISE EXCEPTION 'El descuento excede el importe de los productos';
   END IF;
-  IF v_deposit > v_credit.balance + v_total THEN
-    RAISE EXCEPTION 'El abono excede el saldo total de la clienta';
+  IF v_deposit > v_total THEN
+    RAISE EXCEPTION 'El anticipo de la nueva compra excede el importe de sus productos';
   END IF;
 
   INSERT INTO public.credit_account_operations
