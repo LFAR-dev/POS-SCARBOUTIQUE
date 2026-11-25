@@ -25,7 +25,7 @@ export default async function CustomerDetailPage({
     .select(`
       id, folio, customer_id, customer_name, total, deposit, paid, balance,
       purchase_date, due_date, status, notes, created_at, paid_at,
-      credit_items (product_name, variant_description, sku, quantity, unit_price, line_total),
+      credit_items (product_name, variant_description, sku, quantity, unit_price, line_total, created_at),
       credit_payments (amount, method, reference, created_at)
     `)
     .eq("customer_id", id)
