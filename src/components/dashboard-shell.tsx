@@ -20,6 +20,7 @@ import {
   CalendarDays,
 } from "lucide-react";
 import { logout } from "@/app/(auth)/actions";
+import { HelpScarlett } from "@/components/help-scarlett";
 
 const nav = [
   { href: "/", label: "Inicio", icon: LayoutDashboard },
@@ -162,6 +163,7 @@ export function DashboardShell({ children, userEmail, userName }: Props) {
 
         <main className="flex-1 min-w-0 max-w-[1400px] mx-auto w-full">{children}</main>
       </div>
+      <HelpScarlett />
     </div>
   );
 }
