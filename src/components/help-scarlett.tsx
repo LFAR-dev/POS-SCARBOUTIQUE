@@ -225,7 +225,7 @@ export function HelpScarlett() {
                       (m.role === "user" ? "rounded-br-sm bg-[#B69A67] text-white" :
                         "rounded-bl-sm border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725]")}>
                       {m.text}
-                      {m.role === "assistant" && m.id !== 0 && config.voice_enabled && "speechSynthesis" in window && (
+                      {m.role === "assistant" && m.id !== 0 && config.voice_enabled && typeof window !== "undefined" && "speechSynthesis" in window && (
                         <button type="button" onClick={() => say(m.text)} title="Escuchar respuesta"
                           className="mt-2 flex items-center gap-1 text-[11px] text-[#8C7049] underline underline-offset-2">
                           <Volume2 className="h-3 w-3" /> Escuchar
@@ -267,7 +267,7 @@ export function HelpScarlett() {
                     <Send className="h-4 w-4" />
                   </button>
                 </form>
-                {config.voice_enabled && "speechSynthesis" in window && (
+                {config.voice_enabled && typeof window !== "undefined" && "speechSynthesis" in window && (
                   <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#82786E]">
                     <label className="flex items-center gap-1.5">
                       <input type="checkbox" checked={autoRead} onChange={e=>setAutoRead(e.target.checked)}
