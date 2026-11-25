@@ -234,7 +234,7 @@ export function CustomerDetailClient({
                 />
                 <CreditStatementShareButton
                   customerId={customer.id}
-                  label="Compartir imagen del estado de cuenta"
+                  label="Ver y compartir PDF de la cuenta"
                   className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#B69A67]/40 bg-[#B69A67]/10 px-3 py-2 text-xs font-semibold text-[#8C7049] transition-colors hover:bg-[#B69A67]/20"
                 />
               </>

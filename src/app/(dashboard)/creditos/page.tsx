@@ -153,7 +153,7 @@ export default async function CreditosPage() {
                   <CreditBreakdown credit={c} />
                   {c.customer_id && (
                     <div className="mt-3">
-                      <CreditStatementShareButton customerId={c.customer_id} label="Compartir imagen de la cuenta" className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#B69A67]/40 bg-[#B69A67]/10 px-3 py-2 text-xs font-semibold text-[#8C7049] transition-colors hover:bg-[#B69A67]/20" />
+                      <CreditStatementShareButton customerId={c.customer_id} label="Ver y compartir PDF de la cuenta" className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#B69A67]/40 bg-[#B69A67]/10 px-3 py-2 text-xs font-semibold text-[#8C7049] transition-colors hover:bg-[#B69A67]/20" />
                     </div>
                   )}
                 </div>

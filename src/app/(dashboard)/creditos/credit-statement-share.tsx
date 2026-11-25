@@ -1,3 +1,5 @@
-// Reexportar el componente optimizado. Se conserva la ruta pública
-// para Créditos y Clientes sin modificar las pantallas existentes.
-export { CreditStatementShareButton } from "./credit-statement-export";
+"use client";
+
+// PDF vectorial como formato principal. La alternativa de imágenes PNG HD
+// sigue disponible dentro del modal de estado de cuenta.
+export { CreditStatementShareButton } from "./credit-statement-pdf-share";
