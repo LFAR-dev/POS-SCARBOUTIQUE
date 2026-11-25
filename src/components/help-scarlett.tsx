@@ -5,13 +5,18 @@ import Link from "next/link";
 import {
   BotMessageSquare, CheckCircle2, CircleHelp, FileWarning, Lightbulb,
   Loader2, MessageCircleQuestion, Mic, MicOff, Send, Settings2,
-  Sparkles, Volume2, VolumeX, X,
+  Sparkles, Trash2, Volume2, VolumeX, X,
 } from "lucide-react";
 import { submitAssistantReport } from "@/app/(dashboard)/configuracion/ayuda/actions";
 
-type Message = { id: number; role: "assistant" | "user"; text: string; mode?: "guide" | "ai" };
+type Message = { id: number; role: "assistant" | "user"; text: string; mode?: "guide" | "ai" | "memory" };
 type ReportKind = "issue" | "improvement" | "question";
-type Config = { ai_available: boolean; voice_enabled: boolean; reports_enabled: boolean };
+type Config = {
+  ai_available: boolean;
+  voice_enabled: boolean;
+  reports_enabled: boolean;
+  recent?: Array<{ question: string; answer: string; mode: "guide" | "ai" }>;
+};
 const prompts = [
   "¿Cómo registro un abono?",
   "¿Cómo comparto un PDF?",
@@ -50,6 +55,7 @@ export function HelpScarlett() {
   const [reportPending, startReport] = useTransition();
   const bottomRef = useRef<HTMLDivElement>(null);
   const latestId = useRef(0);
+  const historyLoaded = useRef(false);
   const recognition = useRef<SpeechRecognitionRuntime | null>(null);
   const [micSupported, setMicSupported] = useState(false);
 
@@ -57,7 +63,23 @@ export function HelpScarlett() {
     if (!open) return;
     fetch("/api/ayuda-scarlett", { cache: "no-store" })
       .then(r => r.ok ? r.json() : null)
-      .then((c: Config | null) => { if (c) setConfig(c); })
+      .then((c: Config | null) => {
+        if (!c) return;
+        setConfig(c);
+        if (!historyLoaded.current) {
+          historyLoaded.current = true;
+          const recent = c.recent ?? [];
+          if (recent.length) {
+            const restored: Message[] = recent.flatMap(item => [
+              { id: ++latestId.current, role: "user" as const, text: item.question },
+              { id: ++latestId.current, role: "assistant" as const, text: item.answer, mode: item.mode },
+            ]);
+            setMessages(previous => previous.length > 1
+              ? previous
+              : [previous[0], ...restored]);
+          }
+        }
+      })
       .catch(() => undefined);
     const w = window as typeof window & {
       SpeechRecognition?: SpeechRecognitionConstructor;
@@ -139,7 +161,7 @@ export function HelpScarlett() {
         headers: {"Content-Type":"application/json"},
         body: JSON.stringify({message: question}),
       });
-      const result = await r.json() as { reply?: string; notice?: string; error?: string; mode?: "guide" | "ai" };
+      const result = await r.json() as { reply?: string; notice?: string; error?: string; mode?: "guide" | "ai" | "memory" };
       if (!r.ok || !result.reply) throw new Error(result.error || "No se pudo obtener respuesta.");
       setMessages(old => [...old,{id:++latestId.current,role:"assistant",text:result.reply!,mode:result.mode}]);
       if (result.notice) setError(result.notice);
@@ -147,6 +169,21 @@ export function HelpScarlett() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Error de conexión.");
     } finally { setSending(false); }
+  }
+
+  async function clearHistory() {
+    if (!window.confirm("¿Quieres borrar el historial guardado de Ayuda Scarlett? Esta acción no afecta créditos, productos ni reportes.")) return;
+    setError("");
+    try {
+      const response = await fetch("/api/ayuda-scarlett", { method: "DELETE" });
+      if (!response.ok) throw new Error("No fue posible borrar el historial.");
+      setMessages([{ id: 0, role: "assistant", text: greeting, mode: "guide" }]);
+      latestId.current = 0;
+      historyLoaded.current = true;
+      setError("El historial de Ayuda Scarlett se borró de esta cuenta.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Error al borrar el historial.");
+    }
   }
 
   function sendReport() {
@@ -219,6 +256,16 @@ export function HelpScarlett() {
           {tab === "chat" ? (
             <>
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4">
+                <div className="flex items-center justify-between gap-2 text-[10px] text-[#82786E]">
+                  <span>Memoria privada: reutiliza respuestas y ahorra consultas de IA</span>
+                  {messages.length > 1 && (
+                    <button type="button" onClick={() => { void clearHistory(); }}
+                      className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[#8C7049] hover:bg-[#F0EBE3]"
+                      title="Borrar historial guardado">
+                      <Trash2 className="h-3 w-3" /> Limpiar
+                    </button>
+                  )}
+                </div>
                 {messages.map(m => (
                   <div key={m.id} className={"flex " + (m.role === "user" ? "justify-end" : "justify-start")}>
                     <div className={"max-w-[91%] rounded-2xl px-3 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap " +
