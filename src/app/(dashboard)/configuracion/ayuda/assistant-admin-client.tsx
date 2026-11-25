@@ -134,7 +134,7 @@ export function AssistantAdminClient({
   const product=products.find(p=>p.id===selectedProductId);
   const numericBalance=Number(newBalance);
   const validAmount=newBalance.trim()!==""&&Number.isFinite(numericBalance)&&numericBalance>=0
-    && Number.isInteger(numericBalance*100)&&credit?.balance!==numericBalance;
+    && Math.abs(numericBalance*100-Math.round(numericBalance*100))<0.00001&&credit?.balance!==numericBalance;
 
   function update<K extends keyof HelpSettings>(key:K,value:HelpSettings[K]) {
     setValues(old=>({...old,[key]:value}));
