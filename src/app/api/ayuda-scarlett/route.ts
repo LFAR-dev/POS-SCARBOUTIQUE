@@ -91,6 +91,7 @@ export async function GET() {
   voice_enabled:s.data?.voice_enabled??true,
   reports_enabled:s.data?.reports_enabled??true,
   show_support_settings: owner.data === true && !owner.error,
+  natural_voice_available: Boolean(s.data?.voice_enabled && process.env.OPENAI_API_KEY),
   recent:(m.data??[]).reverse().map(row=>({
    question:row.question,answer:row.answer,mode:row.mode,
   })),
