@@ -3,10 +3,11 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { X, Loader2, Check, DollarSign, CreditCard, ArrowRight } from "lucide-react";
-import { registerCreditPayment } from "./actions";
+import { registerCreditPayment, registerCustomerCreditPayment } from "./actions";
 
 type Props = {
   creditId: string;
+  customerId?: string;
   folio: string;
   balance: number;
   onClose: () => void;
@@ -18,12 +19,13 @@ const METHODS = [
   { value: "transfer", label: "Transferencia", icon: ArrowRight },
 ] as const;
 
-export function CreditPaymentModal({ creditId, folio, balance, onClose }: Props) {
+export function CreditPaymentModal({ creditId, customerId, folio, balance, onClose }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [amount, setAmount] = useState(balance.toFixed(2));
   const [method, setMethod] = useState<"cash" | "card" | "transfer">("cash");
   const [reference, setReference] = useState("");
+  const [requestId] = useState(() => "CP-" + crypto.randomUUID());
   const [error, setError] = useState<string | null>(null);
 
   const amountNum = parseFloat(amount) || 0;
@@ -35,12 +37,9 @@ export function CreditPaymentModal({ creditId, folio, balance, onClose }: Props)
     if (amountNum > balance) return setError(`El abono no puede exceder el saldo ($${balance.toFixed(2)})`);
 
     startTransition(async () => {
-      const result = await registerCreditPayment(
-        creditId,
-        amountNum,
-        method,
-        reference.trim() || null
-      );
+      const result = customerId
+        ? await registerCustomerCreditPayment(customerId, amountNum, method, reference.trim() || null, requestId)
+        : await registerCreditPayment(creditId, amountNum, method, reference.trim() || null);
       if (result.error) setError(result.error);
       else {
         router.refresh();
@@ -63,7 +62,7 @@ export function CreditPaymentModal({ creditId, folio, balance, onClose }: Props)
             <h3 className="font-[family-name:var(--font-playfair)] text-lg text-[#292725]">
               Registrar abono
             </h3>
-            <p className="text-xs text-[#82786E] mt-0.5">Folio {folio}</p>
+            <p className="text-xs text-[#82786E] mt-0.5">{customerId ? "Abono al saldo general de la clienta" : "Folio " + folio}</p>
           </div>
           <button
             onClick={onClose}
