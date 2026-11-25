@@ -57,6 +57,7 @@ export function HelpScarlett() {
   const drag = useRef<{ pointerId:number; startY:number; startBottom:number; moved:boolean } | null>(null);
   const lastDragAt = useRef(0);
   const latestDockPosition = useRef(112);
+  const [naturalAudioNeedsTap, setNaturalAudioNeedsTap] = useState(false);
   const naturalAudio = useRef<HTMLAudioElement | null>(null);
   const naturalAudioUrl = useRef<string | null>(null);
   const audioRequestId = useRef(0);
@@ -150,6 +151,7 @@ export function HelpScarlett() {
 
   function stopNaturalAudio() {
     audioRequestId.current += 1;
+    setNaturalAudioNeedsTap(false);
     if (naturalAudio.current) {
       naturalAudio.current.pause();
       naturalAudio.current = null;
@@ -195,7 +197,18 @@ export function HelpScarlett() {
       naturalAudio.current = player;
       player.onended = () => { if (requestId === audioRequestId.current) stopNaturalAudio(); };
       player.onerror = () => { if (requestId === audioRequestId.current) { stopNaturalAudio(); say(text); } };
-      await player.play();
+      try {
+        await player.play();
+      } catch (playbackError) {
+        // Safari de iPhone puede exigir un segundo gesto tras una descarga
+        // asíncrona. Conservamos el audio listo y mostramos un botón táctil.
+        if (playbackError instanceof Error && playbackError.name === "NotAllowedError") {
+          setSpeaking(false);
+          setNaturalAudioNeedsTap(true);
+          return;
+        }
+        throw playbackError;
+      }
     } catch {
       if (requestId === audioRequestId.current) { stopNaturalAudio(); say(text); }
     }
@@ -383,7 +396,7 @@ export function HelpScarlett() {
       </button>
       {open && (
         <section role="dialog" aria-modal="true" aria-label="Ayuda Scarlett"
-          className="fixed bottom-[calc(85px+env(safe-area-inset-bottom))] right-2 z-[79] flex h-[min(75dvh,640px)] max-h-[calc(100dvh-105px-env(safe-area-inset-bottom))] w-[calc(100vw-16px)] max-w-[420px] flex-col overflow-hidden rounded-2xl border border-[#E8DFD3] bg-[#FFFEFC] shadow-[0_20px_60px_rgba(39,28,18,0.24)] sm:bottom-24 sm:right-6">
+          className="fixed bottom-[max(8px,env(safe-area-inset-bottom))] right-2 z-[79] flex h-[min(84dvh,650px)] max-h-[calc(100dvh-16px-env(safe-area-inset-bottom))] w-[calc(100vw-16px)] max-w-[420px] flex-col overflow-hidden rounded-2xl border border-[#E8DFD3] bg-[#FFFEFC] shadow-[0_20px_60px_rgba(39,28,18,0.24)] sm:bottom-24 sm:right-6">
           <header className="shrink-0 border-b border-[#E8DFD3] bg-gradient-to-r from-[#FBF8F3] to-white px-4 pb-3 pt-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -492,6 +505,17 @@ export function HelpScarlett() {
                     <span className="h-2 w-2 rounded-full bg-[#C67B5C] motion-safe:animate-pulse" />
                     Escuchando y escribiendo. Pulsa el micrófono para detener.
                   </p>
+                )}
+                {naturalAudioNeedsTap && (
+                  <button type="button" className="mb-2 inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#B69A67]/50 bg-[#FAF8F4] px-3 text-xs font-semibold text-[#8C7049]"
+                    onClick={() => {
+                      const audio = naturalAudio.current;
+                      if (!audio) return;
+                      void audio.play().then(() => { setNaturalAudioNeedsTap(false); setSpeaking(true); })
+                        .catch(() => { stopNaturalAudio(); setError("No se pudo reproducir el audio. Usa la voz del dispositivo."); });
+                    }}>
+                    <Volume2 className="h-4 w-4" /> Reproducir voz natural
+                  </button>
                 )}
                 {config.natural_voice_available && (
                   <p className="mt-2 text-[10px] text-[#82786E]">Voz natural generada por IA: pulsa «Escuchar». El saludo usa la voz gratuita del dispositivo.</p>
