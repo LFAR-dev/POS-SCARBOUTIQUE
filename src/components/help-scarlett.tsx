@@ -5,7 +5,7 @@ import Link from "next/link";
 import {
   BotMessageSquare, CheckCircle2, CircleHelp, FileWarning, Lightbulb,
   Loader2, MessageCircleQuestion, Mic, MicOff, Send, Settings2,
-  Sparkles, Volume2, VolumeX, X,
+  Sparkles, Volume2, VolumeX, X, Trash2, PackagePlus,
 } from "lucide-react";
 import { submitAssistantReport } from "@/app/(dashboard)/configuracion/ayuda/actions";
 
@@ -50,6 +50,7 @@ export function HelpScarlett() {
   const [reportPending, startReport] = useTransition();
   const bottomRef = useRef<HTMLDivElement>(null);
   const latestId = useRef(0);
+  const historyLoaded = useRef(false);
   const recognition = useRef<SpeechRecognitionRuntime | null>(null);
   const [micSupported, setMicSupported] = useState(false);
 
@@ -62,15 +63,15 @@ export function HelpScarlett() {
         setConfig(c);
         // Restaurar un máximo de 6 preguntas recientes de la misma cuenta.
         // No se envían tokens a OpenAI para cargar el historial.
-        if (c.recent?.length) {
-          setMessages(old => {
-            if (old.length !== 1) return old;
-            const remembered = c.recent!.flatMap(item => [
-              { id:++latestId.current,role:"user" as const,text:item.question },
-              { id:++latestId.current,role:"assistant" as const,text:item.answer,mode:item.mode },
-            ]);
-            return [old[0],...remembered];
-          });
+        if (!historyLoaded.current) {
+          historyLoaded.current = true;
+          const restored = (c.recent ?? []).flatMap(item => [
+            { id:++latestId.current,role:"user" as const,text:item.question },
+            { id:++latestId.current,role:"assistant" as const,text:item.answer,mode:item.mode },
+          ]);
+          if (restored.length) {
+            setMessages(old => old.length > 1 ? old : [old[0], ...restored]);
+          }
         }
       })
       .catch(() => undefined);
@@ -164,6 +165,20 @@ export function HelpScarlett() {
     } finally { setSending(false); }
   }
 
+  async function clearHistory() {
+    if (!window.confirm("¿Quieres borrar el historial guardado de esta cuenta? No afecta productos, créditos, ventas ni reportes.")) return;
+    setError("");
+    try {
+      const response = await fetch("/api/ayuda-scarlett", { method: "DELETE", cache: "no-store" });
+      if (!response.ok) throw new Error("No fue posible borrar el historial.");
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      setMessages([{id:0,role:"assistant",text:greeting,mode:"guide"}]);
+      setError("Historial y respuestas guardadas eliminados de esta cuenta.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Error al borrar el historial.");
+    }
+  }
+
   function sendReport() {
     setError("");
     setReportResult("");
@@ -198,7 +213,7 @@ export function HelpScarlett() {
       </button>
       {open && (
         <section role="dialog" aria-modal="true" aria-label="Ayuda Scarlett"
-          className="fixed bottom-[calc(85px+env(safe-area-inset-bottom))] right-2 z-[79] flex h-[min(75dvh,640px)] w-[calc(100vw-16px)] max-w-[420px] flex-col overflow-hidden rounded-2xl border border-[#E8DFD3] bg-[#FFFEFC] shadow-[0_20px_60px_rgba(39,28,18,0.24)] sm:bottom-24 sm:right-6">
+          className="fixed bottom-[calc(85px+env(safe-area-inset-bottom))] right-2 z-[79] flex h-[min(75dvh,640px)] max-h-[calc(100dvh-105px-env(safe-area-inset-bottom))] w-[calc(100vw-16px)] max-w-[420px] flex-col overflow-hidden rounded-2xl border border-[#E8DFD3] bg-[#FFFEFC] shadow-[0_20px_60px_rgba(39,28,18,0.24)] sm:bottom-24 sm:right-6">
           <header className="shrink-0 border-b border-[#E8DFD3] bg-gradient-to-r from-[#FBF8F3] to-white px-4 pb-3 pt-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -234,6 +249,19 @@ export function HelpScarlett() {
           {tab === "chat" ? (
             <>
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#F8F6F2] px-2.5 py-2 text-[10px] text-[#786D62]">
+                  <span>Memoria privada: reutiliza preguntas sin gastar tokens</span>
+                  <div className="flex items-center gap-2">
+                    <Link href="/productos" onClick={() => setOpen(false)} className="inline-flex items-center gap-1 font-semibold text-[#8C7049] underline underline-offset-2" title="Dar de alta productos">
+                      <PackagePlus className="h-3.5 w-3.5" /> Alta
+                    </Link>
+                    {messages.length > 1 && (
+                      <button type="button" onClick={() => { void clearHistory(); }} className="inline-flex items-center gap-1 font-semibold text-[#8C7049] underline underline-offset-2" title="Borrar mi historial">
+                        <Trash2 className="h-3.5 w-3.5" /> Limpiar
+                      </button>
+                    )}
+                  </div>
+                </div>
                 {messages.map(m => (
                   <div key={m.id} className={"flex " + (m.role === "user" ? "justify-end" : "justify-start")}>
                     <div className={"max-w-[91%] rounded-2xl px-3 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap " +
