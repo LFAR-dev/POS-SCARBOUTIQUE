@@ -11,11 +11,35 @@ export default async function CreditosPage() {
     .from("credits")
     .select(`id, folio, customer_id, customer_name, customer_phone,
       subtotal, discount, total, deposit, paid, balance, purchase_date, due_date, status,
-      credit_items (product_name, variant_description, quantity, unit_price, line_total),
+      credit_items (product_name, variant_description, quantity, unit_price, line_total, created_at),
       credit_payments (amount, method, created_at)`)
     .order("created_at", { ascending: false });
 
-  const active = (credits ?? []).filter((c) => c.status === "active");
+  const activeRaw = (credits ?? []).filter((c) => c.status === "active");
+  // Los créditos anteriores permanecen en la base; el panel agrupa su saldo por clienta.
+  const byCustomer = new Map<string, (typeof activeRaw)[number]>();
+  for (const credit of [...activeRaw].sort((a, b) => a.purchase_date.localeCompare(b.purchase_date))) {
+    const key = credit.customer_id || credit.id;
+    const account = byCustomer.get(key);
+    if (!account) {
+      byCustomer.set(key, {
+        ...credit,
+        credit_items: [...credit.credit_items],
+        credit_payments: [...credit.credit_payments],
+      });
+      continue;
+    }
+    account.total = Number(account.total) + Number(credit.total);
+    account.subtotal = Number(account.subtotal) + Number(credit.subtotal);
+    account.discount = Number(account.discount) + Number(credit.discount);
+    account.deposit = Number(account.deposit) + Number(credit.deposit);
+    account.paid = Number(account.paid) + Number(credit.paid);
+    account.balance = Number(account.balance) + Number(credit.balance);
+    account.credit_items.push(...credit.credit_items);
+    account.credit_payments.push(...credit.credit_payments);
+    if (credit.due_date < account.due_date) account.due_date = credit.due_date;
+  }
+  const active = [...byCustomer.values()];
   const historical = (credits ?? []).filter((c) => c.status !== "active");
   const customerIds = Array.from(new Set((credits ?? []).map((c) => c.customer_id).filter((id): id is string => Boolean(id))));
   const { data: customers } = customerIds.length
@@ -156,7 +180,7 @@ export default async function CreditosPage() {
 
 type CreditRecord = {
   total: number; subtotal: number; discount: number; deposit: number; paid: number; balance: number;
-  credit_items: { product_name: string; variant_description: string | null; quantity: number; unit_price: number; line_total: number }[];
+  credit_items: { product_name: string; variant_description: string | null; quantity: number; unit_price: number; line_total: number; created_at: string }[];
   credit_payments: { amount: number; method: string; created_at: string }[];
 };
 const money = (n: number) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(Number(n) || 0);
@@ -168,7 +192,8 @@ function CreditBreakdown({ credit: c }: { credit: CreditRecord }) {
     <div className="mt-3 space-y-2 border-t border-[#E8DFD3] pt-3 text-xs">
       {(c.credit_items || []).map((it, i) => <div key={i} className="flex justify-between gap-3">
         <div><p className="font-medium text-[#292725]">{it.product_name}</p>
-          <p className="text-[#82786E]">{it.variant_description} · {it.quantity} × {money(it.unit_price)}</p></div>
+          <p className="text-[#82786E]">{it.variant_description} · {it.quantity} × {money(it.unit_price)}</p>
+          <p className="text-[#82786E]">Entregado: {new Date(it.created_at).toLocaleDateString("es-MX")}</p></div>
         <span className="shrink-0">{money(it.line_total)}</span>
       </div>)}
       <div className="space-y-1 border-t border-[#E8DFD3] pt-2">
