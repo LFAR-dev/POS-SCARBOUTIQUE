@@ -58,7 +58,7 @@ export function LayawayExchangeModal({ layaway, variants, onClose }: Props) {
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
-  const idempotency = useRef(crypto.randomUUID());
+  const idempotency = useRef<string | null>(null);
 
   const original = layaway.layaway_items.find(it => it.id === oldItemId);
   const replacement = variants.find(v => v.id === newVariantId);
@@ -101,6 +101,8 @@ export function LayawayExchangeModal({ layaway, variants, onClose }: Props) {
   function save() {
     setError("");
     if (!allowed || !original || !replacement) return;
+    const requestId = idempotency.current ?? crypto.randomUUID();
+    idempotency.current = requestId;
     startTransition(async () => {
       try {
         const result = await exchangeLayawayItem({
@@ -114,7 +116,7 @@ export function LayawayExchangeModal({ layaway, variants, onClose }: Props) {
           expected_total: Number(layaway.total),
           expected_paid: Number(layaway.paid),
           reason: reason.trim(),
-          request_id: idempotency.current,
+          request_id: requestId,
         });
         if (result.error) {
           setError(result.error);
