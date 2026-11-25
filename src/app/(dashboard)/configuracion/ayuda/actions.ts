@@ -21,6 +21,7 @@ export type HelpSettings = {
   allow_product_archive: boolean;
   daily_question_limit: number;
   monthly_question_limit: number;
+  max_output_tokens: number;
 };
 
 async function currentUser() {
@@ -43,8 +44,10 @@ export async function saveAssistantPreferences(next: HelpSettings) {
   if (!next || typeof next !== "object") return { error: "Configuración inválida." };
   const daily = Number(next.daily_question_limit);
   const monthly = Number(next.monthly_question_limit);
+  const tokens = Number(next.max_output_tokens);
   if (!Number.isSafeInteger(daily) || daily < 1 || daily > 200 ||
-      !Number.isSafeInteger(monthly) || monthly < 1 || monthly > 5000) {
+      !Number.isSafeInteger(monthly) || monthly < 1 || monthly > 5000 ||
+      !Number.isSafeInteger(tokens) || tokens < 120 || tokens > 450) {
     return { error: "Límites inválidos: diario 1–200; mensual 1–5000." };
   }
   const fields = [
@@ -58,6 +61,7 @@ export async function saveAssistantPreferences(next: HelpSettings) {
     ...Object.fromEntries(fields.map(key => [key, next[key]])),
     daily_question_limit: daily,
     monthly_question_limit: monthly,
+    max_output_tokens: tokens,
     updated_by: user.id,
     updated_at: new Date().toISOString(),
   }).eq("id", 1);
