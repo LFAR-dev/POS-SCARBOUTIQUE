@@ -50,10 +50,11 @@ type LineItem = {
 type Props = {
   customer: Customer;
   variants: Variant[];
+  currentBalance: number;
   onClose: () => void;
 };
 
-export function NewCreditModal({ customer, variants, onClose }: Props) {
+export function NewCreditModal({ customer, variants, currentBalance, onClose }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -137,6 +138,7 @@ export function NewCreditModal({ customer, variants, onClose }: Props) {
   const total = Math.max(0, subtotal - discountNum);
   const depositNum = parseFloat(deposit) || 0;
   const balance = Math.max(0, total - depositNum);
+  const projectedBalance = currentBalance + balance;
 
   const dueDate = new Date();
   dueDate.setMonth(dueDate.getMonth() + 1);
@@ -181,10 +183,10 @@ export function NewCreditModal({ customer, variants, onClose }: Props) {
             <div className="flex items-start justify-between p-4 sm:p-5 border-b border-[#E8DFD3] shrink-0">
               <div>
                 <h3 className="font-[family-name:var(--font-playfair)] text-lg sm:text-xl text-[#292725]">
-                  Nuevo crédito
+                  {currentBalance > 0 ? "Agregar productos al crédito" : "Abrir crédito"}
                 </h3>
                 <p className="text-xs text-[#82786E] mt-0.5">
-                  {customer.full_name} · Vence el {dueDate.toLocaleDateString("es-MX")}
+                  {customer.full_name} · {currentBalance > 0 ? "Los productos se agregarán a su cuenta activa" : "Vence el " + dueDate.toLocaleDateString("es-MX")}
                 </p>
               </div>
               <button
@@ -411,11 +413,17 @@ export function NewCreditModal({ customer, variants, onClose }: Props) {
                     <span>-${depositNum.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between pt-1.5 border-t border-[#C8BCAF]">
-                    <span className="font-medium text-[#292725]">Saldo pendiente</span>
+                    <span className="font-medium text-[#292725]">Saldo de esta compra</span>
                     <span className="font-[family-name:var(--font-playfair)] text-lg text-[#B69A67]">
                       ${balance.toFixed(2)}
                     </span>
                   </div>
+                  {currentBalance > 0 && (
+                    <div className="border-t border-[#C8BCAF] pt-2 space-y-1">
+                      <div className="flex justify-between"><span>Saldo anterior</span><span>${currentBalance.toFixed(2)}</span></div>
+                      <div className="flex justify-between font-semibold text-[#8C7049]"><span>Nuevo saldo general</span><span>${projectedBalance.toFixed(2)}</span></div>
+                    </div>
+                  )}
                   <p className="text-[10px] text-[#82786E] flex items-center gap-1 pt-1">
                     <Calendar className="w-3 h-3" />
                     Vence el {dueDate.toLocaleDateString("es-MX")}
@@ -446,7 +454,7 @@ export function NewCreditModal({ customer, variants, onClose }: Props) {
                 className="flex-1 h-11 rounded-lg bg-[#B69A67] hover:bg-[#A88A5A] text-white text-sm font-medium transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
               >
                 {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                Crear crédito
+                {currentBalance > 0 ? "Agregar a la cuenta" : "Abrir crédito"}
               </button>
             </div>
           </div>
