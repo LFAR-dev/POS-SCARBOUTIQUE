@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import {
   AlertTriangle, Archive, BotMessageSquare, CheckCircle2, CircleDollarSign,
-  ClipboardList, LockKeyhole, Loader2, MessageSquareText, Save, ShieldCheck,
+  ClipboardList, LockKeyhole, Loader2, MessageSquareText, PackagePlus, Save, ShieldCheck,
   ShieldAlert, SlidersHorizontal, Sparkles,
 } from "lucide-react";
 import {
@@ -264,6 +265,13 @@ export function AssistantAdminClient({
             puede ejecutar ajustes. Revisa la vista previa, las consecuencias
             y confirma escribiendo la frase exacta.
           </p>
+          <Link href="/productos" className="mb-5 flex min-h-12 items-center justify-between gap-3 rounded-xl border border-[#D9CCB8] bg-[#FAF8F5] px-4 py-3 text-xs text-[#292725] transition-colors hover:border-[#B69A67]">
+            <span className="flex items-center gap-2 font-semibold">
+              <PackagePlus className="h-5 w-5 text-[#8C7049]" />
+              Dar de alta un producto
+            </span>
+            <span className="text-right text-[11px] text-[#82786E]">Abrir Productos para crear con el formulario del POS</span>
+          </Link>
           <div className="grid gap-5 lg:grid-cols-2">
             <div className="space-y-3 rounded-xl border border-[#E8DFD3] bg-[#FAF8F5] p-4">
               <h3 className="flex items-center gap-2 text-sm font-semibold text-[#292725]">
