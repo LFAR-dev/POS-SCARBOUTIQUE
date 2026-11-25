@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS public.layaway_item_exchanges (
   old_sku text NOT NULL,
   new_sku text NOT NULL,
   old_unit_price numeric(12,2) NOT NULL,
+  old_item_created_at timestamptz NOT NULL,
   new_unit_price numeric(12,2) NOT NULL,
   previous_subtotal numeric(12,2) NOT NULL,
   new_subtotal numeric(12,2) NOT NULL,
@@ -121,6 +122,14 @@ BEGIN
     abs(v_layaway.total - v_layaway.paid - v_layaway.balance) > 0.01 THEN
    RAISE EXCEPTION 'Los importes cambiaron. Actualiza el apartado antes de confirmar';
  END IF;
+ IF abs(coalesce((SELECT sum(line_total) FROM public.layaway_items
+    WHERE layaway_id=p_layaway_id),0) - v_layaway.subtotal) > 0.01 THEN
+   RAISE EXCEPTION 'El detalle de prendas no concuerda con el subtotal del apartado';
+ END IF;
+ IF abs(coalesce((SELECT sum(amount) FROM public.layaway_payments
+    WHERE layaway_id=p_layaway_id),0) - v_layaway.paid) > 0.01 THEN
+   RAISE EXCEPTION 'El historial de abonos no concuerda con lo pagado. Revisa antes de cambiar';
+ END IF;
 
  SELECT * INTO v_old_item FROM public.layaway_items
  WHERE id = p_old_item_id AND layaway_id = p_layaway_id FOR UPDATE;
@@ -133,7 +142,8 @@ BEGIN
  END IF;
  IF p_quantity > v_old_item.quantity OR
     p_expected_old_quantity <> v_old_item.quantity OR
-    v_old_item.unit_price <> p_expected_old_price THEN
+    v_old_item.unit_price <> p_expected_old_price OR
+    abs(v_old_item.line_total - v_old_item.unit_price*v_old_item.quantity)>0.01 THEN
    RAISE EXCEPTION 'La cantidad o precio de la prenda anterior cambió. Actualiza la pantalla';
  END IF;
 
@@ -204,7 +214,8 @@ BEGIN
      variant_description = concat_ws(' / ',v_new_variant.size,v_new_variant.color),
      sku = v_new_variant.sku,
      unit_price = v_new_variant.price,
-     line_total = v_new_line_total
+     line_total = v_new_line_total,
+     created_at = now()
    WHERE id = v_old_item.id;
    v_new_item_id := v_old_item.id;
  ELSE
@@ -232,14 +243,14 @@ BEGIN
    request_id, layaway_id, old_item_id, new_item_id,
    old_variant_id, new_variant_id, quantity,
    old_product_name, new_product_name, old_sku, new_sku,
-   old_unit_price, new_unit_price, previous_subtotal, new_subtotal,
+   old_unit_price, old_item_created_at, new_unit_price, previous_subtotal, new_subtotal,
    previous_total, new_total, previous_balance, new_balance,
    paid_unchanged, reason, user_id
  ) VALUES (
    p_request_id, p_layaway_id, v_old_item.id, v_new_item_id,
    v_old_variant.id, v_new_variant.id, p_quantity,
    v_old_item.product_name, v_new_product_name, v_old_item.sku, v_new_variant.sku,
-   v_old_item.unit_price, v_new_variant.price, v_layaway.subtotal, v_subtotal,
+   v_old_item.unit_price, v_old_item.created_at, v_new_variant.price, v_layaway.subtotal, v_subtotal,
    v_layaway.total, v_total, v_layaway.balance, v_balance,
    v_layaway.paid, trim(p_reason), auth.uid()
  );
