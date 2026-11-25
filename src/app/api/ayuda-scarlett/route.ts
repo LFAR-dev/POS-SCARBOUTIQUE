@@ -116,7 +116,7 @@ export async function POST(request:NextRequest) {
   .select("ai_enabled,max_output_tokens,daily_question_limit,monthly_question_limit").eq("id",1).maybeSingle();
  if(settingsError) return NextResponse.json({error:"No se pudo consultar los límites"},{status:503});
 
- const eligible=reusable(question);
+ const eligible=reusable(question) && !followUp(question);
  let previous:ChatRow|null=null;
  if(eligible){
   const {data}=await supabase.from("assistant_chat_memory")
@@ -132,9 +132,9 @@ export async function POST(request:NextRequest) {
  };
  if(previous && Date.now()-new Date(previous.updated_at).getTime() <
    (previous.mode==="ai"?14:45)*86400000){
-  void supabase.from("assistant_chat_memory").update({
+  await supabase.from("assistant_chat_memory").update({
    cached_hits:Math.max(0,previous.cached_hits)+1,updated_at:new Date().toISOString(),
-  }).eq("id",previous.id).then(()=>undefined);
+  }).eq("id",previous.id);
   return NextResponse.json({mode:"memory",reply:previous.answer,
    notice:"Respuesta recuperada de tu historial; no se consumieron tokens de IA."});
  }
