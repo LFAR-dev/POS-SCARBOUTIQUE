@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { Download, Image as ImageIcon, Loader2, RefreshCw, Share2, X } from "lucide-react";
 import html2canvas from "html2canvas";
 import { getCustomerCreditStatement } from "./actions";
@@ -265,7 +265,7 @@ function CreditStatementReceipt({
   receiptRef,
 }: {
   data: CreditStatementData;
-  receiptRef: React.Ref<HTMLDivElement>;
+  receiptRef: Ref<HTMLDivElement>;
 }) {
   const additionalPayments = Math.max(0, d.paid - d.deposit);
   return (
