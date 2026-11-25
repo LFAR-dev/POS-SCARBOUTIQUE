@@ -111,6 +111,17 @@ async function capturePage(element: HTMLElement): Promise<{
         logging: false,
         scrollX: 0,
         scrollY: 0,
+        // El diseño de exportación está fuera del área visible. En la copia
+        // creada por html2canvas se coloca dentro del viewport para que Safari
+        // no lo recorte ni pinte un canvas vacío por estar fuera de pantalla.
+        onclone: (clonedDocument) => {
+          const stage = clonedDocument.getElementById("scarlett-credit-export-stage");
+          if (stage) {
+            stage.style.position = "absolute";
+            stage.style.left = "0px";
+            stage.style.top = "0px";
+          }
+        },
       });
       if (!checkBanner(canvas, scale)) throw new Error("El navegador generó una imagen vacía.");
       const blob = await new Promise<Blob | null>((resolve) => canvas!.toBlob(resolve, "image/png"));
@@ -424,7 +435,7 @@ function StatementModal({ customerId, creditId, onClose }: {
       {/* Render para exportación: dimensiones fijas, no depende del ancho del
           teléfono. Las páginas están detrás del modal y se capturan una a una. */}
       {data && (
-        <div aria-hidden="true" style={{
+        <div id="scarlett-credit-export-stage" aria-hidden="true" style={{
           position: "fixed", top: 0, left: "-10000px",
           width: STATEMENT_PAGE_WIDTH, pointerEvents: "none",
         }}>
