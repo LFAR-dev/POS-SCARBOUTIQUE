@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { LayawaysClient } from "./layaways-client";
+import { LayawaysClient, type Variant } from "./layaways-client";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export default async function ApartadosPage() {
           id, folio, customer_id, customer_name, customer_phone,
           subtotal, discount, total, deposit, paid, balance,
           due_date, status, notes, created_at,
-          layaway_items (product_name, variant_description, sku, quantity, unit_price),
+          layaway_items (id, variant_id, product_name, variant_description, sku, quantity, unit_price, line_total),
           layaway_payments (amount, method, created_at)
         `)
         .order("created_at", { ascending: false })
@@ -53,7 +53,7 @@ export default async function ApartadosPage() {
         <LayawaysClient
           initial={layaways ?? []}
           customers={customers ?? []}
-          variants={(variants ?? []) as any}
+          variants={(variants ?? []) as unknown as Variant[]}
         />
       </div>
     </div>

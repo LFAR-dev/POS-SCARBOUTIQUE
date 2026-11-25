@@ -275,3 +275,75 @@ export async function linkLayawayCustomer(layawayId: string) {
   revalidatePath("/clientes/" + customer.id);
   return { success: true, customerId: customer.id };
 }
+
+
+type ExchangeLayawayItemInput = {
+  layawayId: string;
+  oldItemId: string;
+  newVariantId: string;
+  quantity: number;
+  expectedOldQuantity: number;
+  expectedTotal: number;
+  expectedPaid: number;
+  expectedNewPrice: number;
+  reason: string;
+  operationKey: string;
+};
+
+/**
+ * Sustitución atómica de una prenda apartada. El RPC en Supabase comprueba
+ * existencias y precio actual, devuelve stock antiguo, reserva el nuevo,
+ * conserva todos los abonos y registra la auditoría.
+ *
+ * Requiere migración 20261125190000_apartados_cambio_prenda.sql en Supabase.
+ */
+export async function exchangeLayawayItem(input: ExchangeLayawayItemInput) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "La sesión expiró. Inicia sesión de nuevo." };
+
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (![input.layawayId, input.oldItemId, input.newVariantId, input.operationKey].every(v=>uuid.test(v))) {
+    return { error: "Uno de los identificadores no es válido." };
+  }
+  if (!Number.isSafeInteger(input.quantity) || input.quantity <= 0 ||
+      !Number.isSafeInteger(input.expectedOldQuantity) || input.expectedOldQuantity < input.quantity) {
+    return { error: "La cantidad a intercambiar es inválida." };
+  }
+  if (![input.expectedTotal, input.expectedPaid, input.expectedNewPrice]
+      .every(v=>Number.isFinite(v) && v>=0 && Math.abs(v*100-Math.round(v*100))<0.00001)) {
+    return { error: "Los importes deben ser válidos y tener como máximo dos decimales." };
+  }
+  if (!input.reason || input.reason.trim().length<5 || input.reason.trim().length>500) {
+    return { error: "Indica un motivo de 5 a 500 caracteres." };
+  }
+
+  const { data, error } = await supabase.rpc("exchange_layaway_item", {
+    p_layaway_id: input.layawayId,
+    p_old_item_id: input.oldItemId,
+    p_new_variant_id: input.newVariantId,
+    p_quantity: input.quantity,
+    p_expected_total: input.expectedTotal,
+    p_expected_paid: input.expectedPaid,
+    p_expected_old_quantity: input.expectedOldQuantity,
+    p_expected_new_unit_price: input.expectedNewPrice,
+    p_reason: input.reason.trim(),
+    p_operation_key: input.operationKey,
+  });
+
+  if (error) return { error: error.message };
+  if (!data || data.success !== true) return { error: "No se pudo confirmar el cambio de prenda." };
+
+  revalidatePath("/apartados");
+  revalidatePath("/productos");
+  revalidatePath("/pos");
+  revalidatePath("/clientes");
+
+  return {
+    success: true,
+    newTotal: Number(data.new_total),
+    newBalance: Number(data.new_balance),
+    paid: Number(data.paid),
+    duplicate: Boolean(data.duplicate),
+  };
+}

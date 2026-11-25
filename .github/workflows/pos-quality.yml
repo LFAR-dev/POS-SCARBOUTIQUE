@@ -25,3 +25,5 @@ jobs:
         run: npx tsc --noEmit
       - name: ESLint - Ayuda Scarlett
         run: npx eslint src/components/help-scarlett.tsx src/app/api/ayuda-scarlett/route.ts src/app/api/ayuda-scarlett/voz/route.ts
+      - name: ESLint - cambio de prendas en apartados
+        run: npx eslint "src/app/(dashboard)/apartados/actions.ts" "src/app/(dashboard)/apartados/page.tsx" "src/app/(dashboard)/apartados/layaways-client.tsx" "src/app/(dashboard)/apartados/layaway-exchange-modal.tsx"
