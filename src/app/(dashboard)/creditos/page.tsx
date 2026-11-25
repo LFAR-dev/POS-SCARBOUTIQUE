@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { CreditCard, AlertTriangle, TrendingUp } from "lucide-react";
+import { CreditStatementShareButton } from "./credit-statement-share";
 
 export const dynamic = "force-dynamic";
 
@@ -150,6 +151,11 @@ export default async function CreditosPage() {
                     </div>
                   </div>
                   <CreditBreakdown credit={c} />
+                  {c.customer_id && (
+                    <div className="mt-3">
+                      <CreditStatementShareButton customerId={c.customer_id} label="Compartir imagen de la cuenta" className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#B69A67]/40 bg-[#B69A67]/10 px-3 py-2 text-xs font-semibold text-[#8C7049] transition-colors hover:bg-[#B69A67]/20" />
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -168,6 +174,11 @@ export default async function CreditosPage() {
                   <p className="mt-1 text-xs text-[#82786E]">Compra: {new Date(c.purchase_date + "T12:00:00").toLocaleDateString("es-MX")} · {c.status === "paid" ? "Liquidado" : c.status === "cancelled" ? "Cancelado" : c.status}</p>
                   {c.customer_id && <Link href={`/clientes/${c.customer_id}`} className="text-xs font-medium text-[#8C7049] hover:underline">Ver perfil e historial</Link>}
                   <CreditBreakdown credit={c} />
+                  {c.customer_id && c.status === "paid" && (
+                    <div className="mt-3">
+                      <CreditStatementShareButton customerId={c.customer_id} creditId={c.id} label="Compartir comprobante liquidado" />
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
