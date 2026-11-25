@@ -212,7 +212,7 @@ export function HelpScarlett() {
       </button>
       {open && (
         <section role="dialog" aria-modal="true" aria-label="Ayuda Scarlett"
-          className="fixed bottom-[calc(85px+env(safe-area-inset-bottom))] right-2 z-[79] flex h-[min(75dvh,640px)] w-[calc(100vw-16px)] max-w-[420px] flex-col overflow-hidden rounded-2xl border border-[#E8DFD3] bg-[#FFFEFC] shadow-[0_20px_60px_rgba(39,28,18,0.24)] sm:bottom-24 sm:right-6">
+          className="fixed bottom-[calc(85px+env(safe-area-inset-bottom))] right-2 z-[79] flex h-[min(75dvh,640px)] max-h-[calc(100dvh-105px-env(safe-area-inset-bottom))] w-[calc(100vw-16px)] max-w-[420px] flex-col overflow-hidden rounded-2xl border border-[#E8DFD3] bg-[#FFFEFC] shadow-[0_20px_60px_rgba(39,28,18,0.24)] sm:bottom-24 sm:right-6">
           <header className="shrink-0 border-b border-[#E8DFD3] bg-gradient-to-r from-[#FBF8F3] to-white px-4 pb-3 pt-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
