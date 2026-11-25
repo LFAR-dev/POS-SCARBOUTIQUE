@@ -146,8 +146,10 @@ export async function POST(request:NextRequest) {
  };
  if(previous && Date.now()-new Date(previous.updated_at).getTime() <
    (previous.mode==="ai"?14:45)*86400000){
+  // No extender la validez de la caché por cada consulta. Así las
+  // respuestas antiguas se regeneran al vencer su plazo (14/45 días).
   await supabase.from("assistant_chat_memory").update({
-   cached_hits:Math.max(0,previous.cached_hits)+1,updated_at:new Date().toISOString(),
+   cached_hits:Math.max(0,previous.cached_hits)+1,
   }).eq("id",previous.id);
   return NextResponse.json({mode:"memory",reply:previous.answer,
    notice:"Respuesta recuperada de tu historial; no se consumieron tokens de IA."});
@@ -198,6 +200,10 @@ export async function POST(request:NextRequest) {
     headers:{Authorization:"Bearer "+process.env.OPENAI_API_KEY,"Content-Type":"application/json"},
     body:JSON.stringify({
      model:process.env.SCARLETT_AI_MODEL||"gpt-5-mini",
+     // Para el modelo predeterminado de ayuda operativa, minimizar el gasto
+     // de tokens internos de razonamiento sin alterar modelos personalizados.
+     ...((!process.env.SCARLETT_AI_MODEL || process.env.SCARLETT_AI_MODEL==="gpt-5-mini")
+       ? {reasoning:{effort:"minimal"}} : {}),
      store:false,
      instructions:INSTRUCTIONS,
      input:[...previousTurns,{role:"user",content:question}],
