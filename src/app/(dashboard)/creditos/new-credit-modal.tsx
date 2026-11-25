@@ -426,7 +426,7 @@ export function NewCreditModal({ customer, variants, currentBalance, onClose }: 
                   )}
                   <p className="text-[10px] text-[#82786E] flex items-center gap-1 pt-1">
                     <Calendar className="w-3 h-3" />
-                    Vence el {dueDate.toLocaleDateString("es-MX")}
+                    {currentBalance > 0 ? "El vencimiento actual de la cuenta se conserva" : "Vence el " + dueDate.toLocaleDateString("es-MX")}
                   </p>
                 </div>
               )}
