@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type {
   CreditStatementData,
   CreditStatementItem,
@@ -68,7 +69,7 @@ const methodLabels: Record<string, string> = {
   cash: "Efectivo", card: "Tarjeta", transfer: "Transferencia", other: "Otro",
 };
 
-function SectionTitle({ children, detail }: { children: React.ReactNode; detail?: string }) {
+function SectionTitle({ children, detail }: { children: ReactNode; detail?: string }) {
   return (
     <div className="mb-3 flex items-end justify-between gap-3 border-b-2 border-[#D8C7AC] pb-2">
       <h4 className="text-[15px] font-bold uppercase tracking-[0.07em] text-[#292725]">{children}</h4>
