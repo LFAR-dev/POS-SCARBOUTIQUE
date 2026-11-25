@@ -79,7 +79,7 @@ export async function submitAssistantReport(input: {
     return { error: "El buzón de reportes está desactivado temporalmente." };
   }
   const kind = input?.kind;
-  if (!input || !["issue","improvement","question"].includes(kind) ||
+  if (!input || typeof kind !== "string" || !["issue","improvement","question"].includes(kind) ||
       typeof input.title !== "string" || typeof input.description !== "string" ||
       input.title.trim().length < 4 || input.title.trim().length > 160 ||
       input.description.trim().length < 10 || input.description.trim().length > 3000) {
