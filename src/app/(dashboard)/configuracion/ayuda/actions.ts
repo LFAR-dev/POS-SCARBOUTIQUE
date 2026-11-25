@@ -32,15 +32,18 @@ async function currentUser() {
 
 async function checkAdmin() {
   const { supabase, user } = await currentUser();
-  if (!user) return { supabase, user: null, isAdmin: false };
+  if (!user) return { supabase, user: null, isAdmin: false, isOwner: false };
   const { data: profile } = await supabase.from("profiles")
     .select("role,is_active").eq("id", user.id).maybeSingle();
-  return { supabase, user, isAdmin: profile?.role === "admin" && profile?.is_active === true };
+  const isAdmin = profile?.role === "admin" && profile?.is_active === true;
+  const { data: owner } = await supabase.from("assistant_support_owners")
+    .select("user_id").eq("user_id", user.id).maybeSingle();
+  return { supabase, user, isAdmin, isOwner: isAdmin && Boolean(owner) };
 }
 
 export async function saveAssistantPreferences(next: HelpSettings) {
-  const { supabase, user, isAdmin } = await checkAdmin();
-  if (!user || !isAdmin) return { error: "Solo una cuenta administradora puede configurar Ayuda Scarlett." };
+  const { supabase, user, isOwner } = await checkAdmin();
+  if (!user || !isOwner) return { error: "Esta configuración es exclusiva del responsable de soporte." };
   if (!next || typeof next !== "object") return { error: "Configuración inválida." };
   const daily = Number(next.daily_question_limit);
   const monthly = Number(next.monthly_question_limit);
@@ -106,8 +109,8 @@ export async function updateAssistantReport(input: {
   status: "new" | "reviewing" | "resolved";
   note: string;
 }) {
-  const { supabase, isAdmin } = await checkAdmin();
-  if (!isAdmin) return { error: "Solo la administradora puede gestionar reportes." };
+  const { supabase, isOwner } = await checkAdmin();
+  if (!isOwner) return { error: "Solo el responsable de soporte puede gestionar reportes." };
   if (!input || typeof input.id !== "string" || typeof input.note !== "string" || !/^[0-9a-f-]{36}$/i.test(input.id) ||
       !["new","reviewing","resolved"].includes(input.status) ||
       input.note.length > 2000) return { error: "Reporte no válido." };
