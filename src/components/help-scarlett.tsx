@@ -55,7 +55,7 @@ export function HelpScarlett() {
   const [micSupported, setMicSupported] = useState(false);
   const [dockBottom, setDockBottom] = useState(112);
   const drag = useRef<{ pointerId:number; startY:number; startBottom:number; moved:boolean } | null>(null);
-  const lastDragAt = useRef(0);
+  const ignoreClickAfterDrag = useRef(false);
   const latestDockPosition = useRef(112);
   const [naturalAudioNeedsTap, setNaturalAudioNeedsTap] = useState(false);
   const naturalAudio = useRef<HTMLAudioElement | null>(null);
@@ -64,18 +64,20 @@ export function HelpScarlett() {
   const naturalAudioCache = useRef<Map<string, Blob>>(new Map());
 
   useEffect(() => {
-    // Se guarda por dispositivo: la pestaña conserva su posición sin tapar
-    // acciones del POS, incluso al cambiar de pantalla o actualizar la página.
+    // Leer la posición externa tras el montaje, sin actualizar estado
+    // sincrónicamente dentro del efecto de React.
+    let frame: number | undefined;
     try {
       const saved = Number(window.localStorage.getItem("scarlett-help-dock-bottom"));
       if (Number.isFinite(saved) && saved > 0) {
         const restored = Math.max(76, Math.min(saved, Math.max(76, window.innerHeight - 88)));
         latestDockPosition.current = restored;
-        setDockBottom(restored);
+        frame = window.requestAnimationFrame(() => setDockBottom(restored));
       }
     } catch {
-      // La pestaña sigue funcionando si el navegador bloquea almacenamiento.
+      // Safari en modo privado puede bloquear localStorage.
     }
+    return () => { if (frame !== undefined) window.cancelAnimationFrame(frame); };
   }, []);
 
   useEffect(() => {
@@ -103,8 +105,11 @@ export function HelpScarlett() {
       SpeechRecognition?: SpeechRecognitionConstructor;
       webkitSpeechRecognition?: SpeechRecognitionConstructor;
     };
-    setMicSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    const capabilitiesFrame = window.requestAnimationFrame(() => {
+      setMicSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    });
     return () => {
+      window.cancelAnimationFrame(capabilitiesFrame);
       recognition.current?.stop();
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
@@ -240,7 +245,10 @@ export function HelpScarlett() {
     const state = drag.current;
     if (!state || state.pointerId !== event.pointerId) return;
     if (state.moved) {
-      lastDragAt.current = Date.now();
+      ignoreClickAfterDrag.current = true;
+      // El click sintético posterior a soltar debe ignorarse, pero no
+      // el siguiente toque legítimo de la clienta.
+      window.setTimeout(() => { ignoreClickAfterDrag.current = false; }, 350);
       try {
         window.localStorage.setItem("scarlett-help-dock-bottom", String(latestDockPosition.current));
       } catch { /* Sin almacenamiento persistente, continúa funcionando. */ }
@@ -252,9 +260,11 @@ export function HelpScarlett() {
   }
 
   function handleDockClick() {
-    // Algunos navegadores no emiten click después de arrastrar. Un umbral
-    // temporal evita que el siguiente toque válido quede bloqueado.
-    if (Date.now() - lastDragAt.current < 300) return;
+    // Ignorar solo el click sintético de un arrastre.
+    if (ignoreClickAfterDrag.current) {
+      ignoreClickAfterDrag.current = false;
+      return;
+    }
     if (open) {
       recognition.current?.stop();
       stopNaturalAudio();
