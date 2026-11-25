@@ -80,15 +80,17 @@ export async function GET() {
  const supabase=await createClient();
  const {data:{user}}=await supabase.auth.getUser();
  if(!user) return NextResponse.json({error:"No autenticado"},{status:401});
- const [s,m] = await Promise.all([
+ const [s,m,owner] = await Promise.all([
   supabase.from("assistant_settings").select("ai_enabled,voice_enabled,reports_enabled").eq("id",1).maybeSingle(),
   supabase.from("assistant_chat_memory").select("id,question,answer,mode,updated_at")
    .eq("user_id",user.id).order("updated_at",{ascending:false}).limit(6),
+  supabase.from("assistant_support_owners").select("user_id").eq("user_id",user.id).maybeSingle(),
  ]);
  return NextResponse.json({
   ai_available: Boolean(s.data?.ai_enabled && process.env.OPENAI_API_KEY),
   voice_enabled:s.data?.voice_enabled??true,
   reports_enabled:s.data?.reports_enabled??true,
+  can_manage_support: Boolean(owner.data),
   recent:(m.data??[]).reverse().map(row=>({
    question:row.question,answer:row.answer,mode:row.mode,
   })),
