@@ -55,7 +55,8 @@ export function HelpScarlett() {
   const [micSupported, setMicSupported] = useState(false);
   const [dockBottom, setDockBottom] = useState(112);
   const drag = useRef<{ pointerId:number; startY:number; startBottom:number; moved:boolean } | null>(null);
-  const ignoreNextClick = useRef(false);
+  const lastDragAt = useRef(0);
+  const latestDockPosition = useRef(112);
 
   useEffect(() => {
     // Se guarda por dispositivo: la pestaña conserva su posición sin tapar
@@ -63,7 +64,9 @@ export function HelpScarlett() {
     try {
       const saved = Number(window.localStorage.getItem("scarlett-help-dock-bottom"));
       if (Number.isFinite(saved) && saved > 0) {
-        setDockBottom(Math.max(76, Math.min(saved, Math.max(76, window.innerHeight - 88))));
+        const restored = Math.max(76, Math.min(saved, Math.max(76, window.innerHeight - 88)));
+        latestDockPosition.current = restored;
+        setDockBottom(restored);
       }
     } catch {
       // La pestaña sigue funcionando si el navegador bloquea almacenamiento.
@@ -159,6 +162,7 @@ export function HelpScarlett() {
     const availableHeight = window.visualViewport?.height ?? window.innerHeight;
     const next = Math.max(76, Math.min(availableHeight - 76,
       state.startBottom + state.startY - event.clientY));
+    latestDockPosition.current = Math.round(next);
     setDockBottom(Math.round(next));
   }
 
@@ -166,9 +170,9 @@ export function HelpScarlett() {
     const state = drag.current;
     if (!state || state.pointerId !== event.pointerId) return;
     if (state.moved) {
-      ignoreNextClick.current = true;
+      lastDragAt.current = Date.now();
       try {
-        window.localStorage.setItem("scarlett-help-dock-bottom", String(dockBottom));
+        window.localStorage.setItem("scarlett-help-dock-bottom", String(latestDockPosition.current));
       } catch { /* Sin almacenamiento persistente, continúa funcionando. */ }
     }
     drag.current = null;
@@ -178,10 +182,9 @@ export function HelpScarlett() {
   }
 
   function handleDockClick() {
-    if (ignoreNextClick.current) {
-      ignoreNextClick.current = false;
-      return;
-    }
+    // Algunos navegadores no emiten click después de arrastrar. Un umbral
+    // temporal evita que el siguiente toque válido quede bloqueado.
+    if (Date.now() - lastDragAt.current < 300) return;
     if (open) {
       recognition.current?.stop();
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
