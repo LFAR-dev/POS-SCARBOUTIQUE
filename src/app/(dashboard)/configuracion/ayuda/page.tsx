@@ -13,7 +13,8 @@ const defaultHelpSettings: HelpSettings = {
   allow_credit_adjustment: false,
   allow_product_archive: false,
   daily_question_limit: 20,
-  monthly_question_limit: 300,
+  monthly_question_limit: 100,
+  max_output_tokens: 250,
 };
 
 
@@ -35,6 +36,7 @@ export default async function AyudaScarlettSettingsPage() {
     allow_product_archive: settingsResult.data.allow_product_archive,
     daily_question_limit: settingsResult.data.daily_question_limit,
     monthly_question_limit: settingsResult.data.monthly_question_limit,
+    max_output_tokens: settingsResult.data.max_output_tokens ?? 250,
   } : defaultHelpSettings;
 
   const [reportsResult, creditsResult, productsResult, auditResult, usageResult] = await Promise.all([
