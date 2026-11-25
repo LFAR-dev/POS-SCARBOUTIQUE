@@ -186,13 +186,13 @@ export function CreditStatementShareButton({
         {label}
       </button>
       {open && (
-        <StatementModal customerId={customerId} creditId={creditId} onClose={() => setOpen(false)} />
+        <CreditStatementImageModal customerId={customerId} creditId={creditId} onClose={() => setOpen(false)} />
       )}
     </>
   );
 }
 
-function StatementModal({ customerId, creditId, onClose }: {
+export function CreditStatementImageModal({ customerId, creditId, onClose }: {
   customerId: string; creditId?: string; onClose: () => void;
 }) {
   const [data, setData] = useState<CreditStatementData | null>(null);
