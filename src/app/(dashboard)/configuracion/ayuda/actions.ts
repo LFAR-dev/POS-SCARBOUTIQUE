@@ -40,6 +40,7 @@ async function checkAdmin() {
 export async function saveAssistantPreferences(next: HelpSettings) {
   const { supabase, user, isAdmin } = await checkAdmin();
   if (!user || !isAdmin) return { error: "Solo una cuenta administradora puede configurar Ayuda Scarlett." };
+  if (!next || typeof next !== "object") return { error: "Configuración inválida." };
   const daily = Number(next.daily_question_limit);
   const monthly = Number(next.monthly_question_limit);
   if (!Number.isSafeInteger(daily) || daily < 1 || daily > 200 ||
@@ -77,10 +78,11 @@ export async function submitAssistantReport(input: {
   if (settings?.reports_enabled !== true) {
     return { error: "El buzón de reportes está desactivado temporalmente." };
   }
-  const kind = input.kind;
-  if (!["issue","improvement","question"].includes(kind) ||
-      input.title?.trim().length < 4 || input.title?.trim().length > 160 ||
-      input.description?.trim().length < 10 || input.description?.trim().length > 3000) {
+  const kind = input?.kind;
+  if (!input || !["issue","improvement","question"].includes(kind) ||
+      typeof input.title !== "string" || typeof input.description !== "string" ||
+      input.title.trim().length < 4 || input.title.trim().length > 160 ||
+      input.description.trim().length < 10 || input.description.trim().length > 3000) {
     return { error: "Escribe un título (4–160 caracteres) y descripción (10–3000 caracteres)." };
   }
   const { data, error } = await supabase.from("assistant_reports")
@@ -102,7 +104,7 @@ export async function updateAssistantReport(input: {
 }) {
   const { supabase, isAdmin } = await checkAdmin();
   if (!isAdmin) return { error: "Solo la administradora puede gestionar reportes." };
-  if (!/^[0-9a-f-]{36}$/i.test(input.id) ||
+  if (!input || typeof input.id !== "string" || typeof input.note !== "string" || !/^[0-9a-f-]{36}$/i.test(input.id) ||
       !["new","reviewing","resolved"].includes(input.status) ||
       input.note.length > 2000) return { error: "Reporte no válido." };
   const { error } = await supabase.from("assistant_reports").update({
@@ -128,7 +130,7 @@ export async function confirmAdminCreditAdjustment(input: {
 }) {
   const { supabase, isAdmin } = await checkAdmin();
   if (!isAdmin) return { error: "No tienes autorización administrativa." };
-  if (!Number.isFinite(input.newBalance) || !Number.isFinite(input.expectedBalance) ||
+  if (!input || typeof input.reason !== "string" || typeof input.confirmation !== "string" || !Number.isFinite(input.newBalance) || !Number.isFinite(input.expectedBalance) ||
       input.newBalance < 0 || input.reason.trim().length < 10 ||
       input.confirmation !== "CONFIRMAR AJUSTE") return { error: "Revisa los importes y la confirmación." };
   const { data, error } = await supabase.rpc("assistant_adjust_credit_balance", {
@@ -152,7 +154,7 @@ export async function confirmAdminProductArchive(input: {
 }) {
   const { supabase, isAdmin } = await checkAdmin();
   if (!isAdmin) return { error: "No tienes autorización administrativa." };
-  if (input.confirmation !== "ARCHIVAR PRODUCTO" || input.reason.trim().length < 10) {
+  if (!input || typeof input.reason !== "string" || typeof input.confirmation !== "string" || input.confirmation !== "ARCHIVAR PRODUCTO" || input.reason.trim().length < 10) {
     return { error: "Se requiere la confirmación literal y un motivo de al menos 10 caracteres." };
   }
   const { data, error } = await supabase.rpc("assistant_archive_product", {
