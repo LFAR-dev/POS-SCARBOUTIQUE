@@ -152,9 +152,9 @@ export function HelpScarlett() {
   }
 
   // La voz natural avanzada se obtiene SOLO al solicitar «Escuchar».
-  // Máximo 350 caracteres y cupo 10 audios/día, 60/mes.
+  // Máximo 1000 caracteres y cupo 10 audios/día, 60/mes.
   async function sayNatural(text: string) {
-    if (!config.voice_enabled || !config.natural_voice_available || text.length > 350) {
+    if (!config.voice_enabled || !config.natural_voice_available || text.length > 1000) {
       sayLocal(text);
       return;
     }
@@ -463,6 +463,9 @@ export function HelpScarlett() {
                   </button>
                 </form>
                 {listening && <p role="status" className="mt-1 text-[11px] font-medium text-[#8C7049]">● Escuchando y escribiendo mientras hablas…</p>}
+                {config.natural_voice_available && (
+                  <p className="mt-1 text-[10px] text-[#82786E]">La voz natural está generada por inteligencia artificial; se activa al pulsar Escuchar.</p>
+                )}
                 {config.voice_enabled && typeof window !== "undefined" && "speechSynthesis" in window && (
                   <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#82786E]">
                     <label className="flex items-center gap-1.5">
