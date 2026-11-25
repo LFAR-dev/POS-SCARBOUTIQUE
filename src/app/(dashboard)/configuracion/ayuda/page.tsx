@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AssistantAdminClient } from "./assistant-admin-client";
 import type { HelpReport, HelpSettings } from "./actions";
@@ -21,7 +22,10 @@ const defaultHelpSettings: HelpSettings = {
 export default async function AyudaScarlettSettingsPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
+  if (!user) redirect("/login");
+  const { data: supportOwner } = await supabase.from("assistant_support_owners")
+    .select("user_id").eq("user_id", user.id).maybeSingle();
+  if (!supportOwner) redirect("/configuracion");
 
   const [profileResult, settingsResult] = await Promise.all([
     supabase.from("profiles").select("role,is_active").eq("id",user.id).maybeSingle(),
