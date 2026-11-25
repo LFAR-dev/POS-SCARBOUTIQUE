@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Voz natural opcional: únicamente se solicita tras un clic explícito.
- * 10 audios diarios, 60 mensuales entre las dos cuentas; texto <= 350 chars.
+ * 10 audios diarios, 60 mensuales entre las dos cuentas; texto <= 1000 chars.
  * Si no hay OPENAI_API_KEY, el frontend utiliza síntesis de voz del sistema.
  *
  * Nota: migrar gpt-4o-mini-tts antes del fin de soporte (2027-01-06).
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
   catch { return NextResponse.json({ error: "Solicitud inválida" }, { status: 400 }); }
   const text = typeof body === "object" && body !== null && "text" in body
     ? (body as { text?: unknown }).text : null;
-  if (typeof text !== "string" || text.trim().length < 2 || text.length > 350) {
+  if (typeof text !== "string" || text.trim().length < 2 || text.length > 1000) {
     return NextResponse.json({ error: "Texto de voz inválido" }, { status: 400 });
   }
   const { data: enabled } = await supabase.from("assistant_settings")
