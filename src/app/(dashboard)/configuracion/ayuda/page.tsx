@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
 import { AssistantAdminClient } from "./assistant-admin-client";
 import type { HelpReport, HelpSettings } from "./actions";
 import { ArrowLeft, BotMessageSquare, ShieldAlert } from "lucide-react";
@@ -23,11 +24,14 @@ export default async function AyudaScarlettSettingsPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const [profileResult, settingsResult] = await Promise.all([
-    supabase.from("profiles").select("role,is_active").eq("id",user.id).maybeSingle(),
-    supabase.from("assistant_settings").select("*").eq("id",1).maybeSingle(),
-  ]);
-  const isAdmin = profileResult.data?.role === "admin" && profileResult.data?.is_active === true;
+  // El rol admin permite operar el POS, pero NO concede acceso a los
+  // controles técnicos de Ayuda Scarlett; solo el soporte designado.
+  const { data: supportOwner, error: permissionError } = await supabase.rpc("is_scarlett_support_owner");
+  if (permissionError || supportOwner !== true) redirect("/configuracion");
+  const { data: storedSettings } = await supabase.from("assistant_settings")
+    .select("*").eq("id",1).maybeSingle();
+  const settingsResult = { data: storedSettings };
+  const isAdmin = true;
   const settings: HelpSettings = settingsResult.data ? {
     ai_enabled: settingsResult.data.ai_enabled,
     voice_enabled: settingsResult.data.voice_enabled,
