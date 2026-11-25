@@ -203,6 +203,11 @@ export async function POST(request:NextRequest) {
     headers:{Authorization:"Bearer "+process.env.OPENAI_API_KEY,"Content-Type":"application/json"},
     body:JSON.stringify({
      model:process.env.SCARLETT_AI_MODEL||"gpt-5-mini",
+     // GPT-5 mini con razonamiento mínimo: reduce tokens de razonamiento
+     // para dudas operativas sencillas, preservando el límite de salida.
+     ...((!process.env.SCARLETT_AI_MODEL || process.env.SCARLETT_AI_MODEL==="gpt-5-mini")
+       ? { reasoning: { effort: "minimal" } }
+       : {}),
      store:false,
      instructions:INSTRUCTIONS,
      input:[...previousTurns,{role:"user",content:question}],
