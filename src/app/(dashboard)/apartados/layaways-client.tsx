@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Plus, Loader2, AlertTriangle, Check, Package, Calendar, X, ImageIcon, UserRound, Phone } from "lucide-react";
+import { Plus, Loader2, AlertTriangle, Check, Package, Calendar, X, ImageIcon, UserRound, Phone, ArrowLeftRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LayawayForm } from "./layaway-form";
 import { LayawayPaymentModal } from "./payment-modal";
 import { LayawayShareModal } from "./layaway-share-modal";
+import { LayawayExchangeModal } from "./layaway-exchange-modal";
 import { cancelLayaway, markLayawayDelivered, linkLayawayCustomer } from "./actions";
 
 type Customer = { id: string; full_name: string; phone: string | null };
@@ -45,13 +46,27 @@ type Layaway = {
   notes: string | null;
   created_at: string;
   layaway_items: {
+    id: string;
+    variant_id: string | null;
     product_name: string;
     variant_description: string | null;
     sku: string;
     quantity: number;
     unit_price: number;
+    line_total: number;
+    created_at: string;
   }[];
   layaway_payments: { amount: number; method: string; created_at: string }[];
+  layaway_item_exchanges: {
+    id: string;
+    old_product_name: string;
+    new_product_name: string;
+    quantity: number;
+    old_unit_price: number;
+    new_unit_price: number;
+    reason: string;
+    created_at: string;
+  }[];
 };
 
 type Props = {
@@ -73,6 +88,7 @@ export function LayawaysClient({ initial, customers, variants }: Props) {
   const [paymentFor, setPaymentFor] = useState<Layaway | null>(null);
   const [cancelFor, setCancelFor] = useState<Layaway | null>(null);
   const [shareFor, setShareFor] = useState<string | null>(null);
+  const [exchangeFor, setExchangeFor] = useState<Layaway | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<{ id: string; message: string } | null>(null);
   const [filter, setFilter] = useState<"all" | "active" | "paid" | "cancelled">("all");
@@ -230,6 +246,27 @@ export function LayawaysClient({ initial, customers, variants }: Props) {
                   ))}
                 </div>
 
+                {l.layaway_item_exchanges?.length > 0 && (
+                  <details className="mb-3 rounded-lg border border-[#E8DFD3] bg-[#FAF8F5] p-3">
+                    <summary className="cursor-pointer text-xs font-semibold text-[#8C7049]">
+                      <ArrowLeftRight className="mr-1.5 inline h-3.5 w-3.5" />
+                      Historial de cambios ({l.layaway_item_exchanges.length})
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      {[...l.layaway_item_exchanges]
+                        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+                        .map(change => (
+                          <div key={change.id} className="border-t border-[#E8DFD3] pt-2 text-xs text-[#786D62]">
+                            <p className="font-semibold text-[#292725]">{change.quantity}× {change.old_product_name} → {change.new_product_name}</p>
+                            <p className="mt-1">Antes: ${Number(change.old_unit_price).toFixed(2)} · Después: ${Number(change.new_unit_price).toFixed(2)} por pieza</p>
+                            <p className="mt-1">{change.reason}</p>
+                            <p className="mt-1 text-[11px] text-[#9D9286]">{new Date(change.created_at).toLocaleString("es-MX")}</p>
+                          </div>
+                        ))}
+                    </div>
+                  </details>
+                )}
+
                 <div className="mb-2">
                   {l.customer_id ? (
                     <Link href={`/clientes/${l.customer_id}`} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8C7049] hover:underline">
@@ -251,6 +288,14 @@ export function LayawaysClient({ initial, customers, variants }: Props) {
                     className="mb-2 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[#B69A67]/40 bg-[#B69A67]/10 text-xs font-medium text-[#8C7049] transition-colors hover:bg-[#B69A67]/20"
                   >
                     <ImageIcon className="h-4 w-4" /> Compartir estado como imagen
+                  </button>
+                )}
+
+                {(l.status === "active" || l.status === "paid") &&
+                  l.layaway_items.some(item => item.variant_id) && (
+                  <button type="button" onClick={() => setExchangeFor(l)}
+                    className="mb-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#B69A67]/40 bg-white px-3 text-xs font-semibold text-[#8C7049] transition-colors hover:bg-[#B69A67]/10">
+                    <ArrowLeftRight className="h-4 w-4" /> Cambiar prenda sin perder abonos
                   </button>
                 )}
 
@@ -306,6 +351,11 @@ export function LayawaysClient({ initial, customers, variants }: Props) {
 
       {shareFor && (
         <LayawayShareModal layawayId={shareFor} onClose={() => setShareFor(null)} />
+      )}
+
+      {exchangeFor && (
+        <LayawayExchangeModal layaway={exchangeFor} variants={variants}
+          onClose={() => setExchangeFor(null)} />
       )}
 
       {cancelFor && (
