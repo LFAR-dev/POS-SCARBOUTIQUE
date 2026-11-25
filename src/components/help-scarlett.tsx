@@ -9,9 +9,9 @@ import {
 } from "lucide-react";
 import { submitAssistantReport } from "@/app/(dashboard)/configuracion/ayuda/actions";
 
-type Message = { id: number; role: "assistant" | "user"; text: string; mode?: "guide" | "ai" };
+type Message = { id: number; role: "assistant" | "user"; text: string; mode?: "guide" | "ai" | "memory" };
 type ReportKind = "issue" | "improvement" | "question";
-type Config = { ai_available: boolean; voice_enabled: boolean; reports_enabled: boolean };
+type Config = { ai_available: boolean; voice_enabled: boolean; reports_enabled: boolean; recent?: Array<{question:string;answer:string;mode:"guide"|"ai"}> };
 const prompts = [
   "¿Cómo registro un abono?",
   "¿Cómo comparto un PDF?",
@@ -57,7 +57,22 @@ export function HelpScarlett() {
     if (!open) return;
     fetch("/api/ayuda-scarlett", { cache: "no-store" })
       .then(r => r.ok ? r.json() : null)
-      .then((c: Config | null) => { if (c) setConfig(c); })
+      .then((c: Config | null) => {
+        if (!c) return;
+        setConfig(c);
+        // Restaurar un máximo de 6 preguntas recientes de la misma cuenta.
+        // No se envían tokens a OpenAI para cargar el historial.
+        if (c.recent?.length) {
+          setMessages(old => {
+            if (old.length !== 1) return old;
+            const remembered = c.recent!.flatMap(item => [
+              { id:++latestId.current,role:"user" as const,text:item.question },
+              { id:++latestId.current,role:"assistant" as const,text:item.answer,mode:item.mode },
+            ]);
+            return [old[0],...remembered];
+          });
+        }
+      })
       .catch(() => undefined);
     const w = window as typeof window & {
       SpeechRecognition?: SpeechRecognitionConstructor;
@@ -139,7 +154,7 @@ export function HelpScarlett() {
         headers: {"Content-Type":"application/json"},
         body: JSON.stringify({message: question}),
       });
-      const result = await r.json() as { reply?: string; notice?: string; error?: string; mode?: "guide" | "ai" };
+      const result = await r.json() as { reply?: string; notice?: string; error?: string; mode?: "guide" | "ai" | "memory" };
       if (!r.ok || !result.reply) throw new Error(result.error || "No se pudo obtener respuesta.");
       setMessages(old => [...old,{id:++latestId.current,role:"assistant",text:result.reply!,mode:result.mode}]);
       if (result.notice) setError(result.notice);
@@ -225,6 +240,11 @@ export function HelpScarlett() {
                       (m.role === "user" ? "rounded-br-sm bg-[#B69A67] text-white" :
                         "rounded-bl-sm border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725]")}>
                       {m.text}
+                      {m.role === "assistant" && m.mode === "memory" && (
+                        <div className="mt-2 flex items-center gap-1 text-[10px] font-medium text-[#8C7049]">
+                          <CheckCircle2 className="h-3 w-3" /> Respuesta recordada · sin consumo de IA
+                        </div>
+                      )}
                       {m.role === "assistant" && m.id !== 0 && config.voice_enabled && typeof window !== "undefined" && "speechSynthesis" in window && (
                         <button type="button" onClick={() => say(m.text)} title="Escuchar respuesta"
                           className="mt-2 flex items-center gap-1 text-[11px] text-[#8C7049] underline underline-offset-2">

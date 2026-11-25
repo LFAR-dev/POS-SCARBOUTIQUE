@@ -221,6 +221,22 @@ export function AssistantAdminClient({
               className="mt-1 block h-11 w-full rounded-lg border border-[#E8DFD3] p-3 text-sm text-[#292725] disabled:opacity-50" />
           </label>
         </div>
+        <label className="mt-3 block text-xs font-semibold text-[#786D62]">
+          Máximo de tokens de respuesta por consulta
+          <select value={values.max_output_tokens} disabled={!isAdmin}
+            onChange={e=>update("max_output_tokens",Number(e.target.value))}
+            className="mt-1 block h-11 w-full rounded-lg border border-[#E8DFD3] bg-white p-3 text-sm text-[#292725] disabled:opacity-50">
+            <option value={180}>Muy económico · 180 tokens</option>
+            <option value={250}>Equilibrado · 250 tokens</option>
+            <option value={350}>Más detallado · 350 tokens</option>
+            <option value={450}>Máximo permitido · 450 tokens</option>
+          </select>
+        </label>
+        <p className="mt-2 text-xs leading-relaxed text-[#82786E]">
+          La memoria privada recuerda respuestas y reutiliza preguntas repetidas sin llamar a la IA.
+          Las preguntas frecuentes usan una guía gratuita. Solo las dudas nuevas o complejas
+          consumen consultas de IA cuando está activada.
+        </p>
         <p className="mt-3 text-xs leading-relaxed text-[#82786E]">
           Los límites de preguntas reducen el riesgo de gastos inesperados, pero
           no constituyen un presupuesto monetario exacto. Para un tope de dinero,
