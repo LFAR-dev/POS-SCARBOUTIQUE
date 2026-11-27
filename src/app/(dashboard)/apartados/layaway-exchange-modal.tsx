@@ -135,7 +135,7 @@ export function LayawayExchangeModal({ layaway, variants, onClose, onSuccess }: 
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[#292725]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+    <div className="fixed inset-0 z-[120] flex items-end justify-center bg-[#292725]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onClick={onClose}>
       <section role="dialog" aria-modal="true" aria-label="Cambiar prenda de un apartado"
         onClick={event => event.stopPropagation()}
