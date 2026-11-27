@@ -6,26 +6,50 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function guide(question: string): string {
-  const q = question.toLocaleLowerCase("es-MX");
-  if (/cr[eé]dito|saldo|abono|cobro/.test(q)) {
-    return "Para un crédito, entra a Créditos o Clientes, abre la cuenta de la clienta y revisa el desglose. Para registrar un abono usa «Registrar abono», confirma el importe y comprueba el saldo actualizado. Para compartir el estado de cuenta elige «Ver y compartir PDF». Si observas un importe incorrecto, repórtalo en Ayuda Scarlett; no cambies registros sin verificar su historial.";
+  const q = normalize(question);
+  // Prioridades explícitas para no confundir un abono de Apartados con Créditos
+  // ni el cambio de una prenda con un cambio de efectivo de caja.
+  const layaway = /apartad|prenda|reservad/.test(q);
+  const swap = /cambi|intercambi|sustitu|reemplaz|devolv|devolver/.test(q);
+  const installments = /abon|anticipo|deposit|pag/.test(q);
+
+  if (layaway && swap) {
+    return "Claro. Entra a Apartados y abre el folio de la clienta. Pulsa «Cambiar prenda», selecciona la que devuelve y busca la nueva por nombre, talla o color. Revisa la diferencia de precio y confirma: el anticipo y los abonos se conservan, la prenda anterior vuelve al inventario y la nueva queda reservada. Si el nuevo total es menor que lo abonado, el sistema detendrá el cambio para revisar la diferencia.";
   }
-  if (/apartado/.test(q)) {
-    return "Entra a Apartados, selecciona a la clienta y abre el detalle. Allí puedes consultar las prendas, anticipos, abonos y saldo. Antes de marcarlo como liquidado, verifica el total recibido. Si algo no coincide, usa «Reportar problema» para que se revise.";
+  if (/apartad/.test(q) && installments) {
+    return "Para registrar un abono de un apartado, entra a Apartados, localiza el folio de la clienta y pulsa «Abonar». Revisa el importe antes de confirmar: el movimiento quedará en el historial y reducirá el saldo pendiente. No hace falta crear otro apartado.";
   }
-  if (/inventario|producto|stock|existencia|precio|c[oó]digo|qr/.test(q)) {
-    return "Ve a Productos para consultar existencias, variantes, precios y códigos QR. Antes de editar un precio o inventario confirma el producto y la variante exactos. Archivar un producto lo oculta de nuevas ventas, pero debe conservarse su historial; esa acción desde Ayuda Scarlett requiere permiso administrativo y confirmación.";
+  if (/cr[eé]dito|credito/.test(q) && /saldo|abon|pag|cuenta|cobro/.test(q)) {
+    return "Entra a Créditos o al perfil de la clienta en Clientes. Abre su cuenta, revisa saldo y movimientos, y selecciona «Registrar abono» si recibió un pago. Confirma el importe y vuelve a revisar el saldo. Para enviarlo por WhatsApp, comparte el estado de cuenta en PDF como documento.";
+  }
+  if (/apartad/.test(q)) {
+    return "En Apartados puedes revisar las prendas, el anticipo, los abonos y el saldo de cada folio. Para sustituir una prenda usa «Cambiar prenda»; para recibir otro pago usa «Abonar». No es necesario cancelar el apartado para cambiar una prenda.";
+  }
+  if (/credito/.test(q)) {
+    return "Para consultar o crear un crédito, entra a Créditos y verifica la clienta, los productos y el saldo. Los pagos se registran como abonos para conservar el historial. Si necesitas un estado de cuenta, compártelo en PDF para que las cifras se lean nítidas.";
+  }
+  if (/inventario|producto|stock|existencia|precio|codigo|qr|talla|color/.test(q)) {
+    return "Entra a Productos y busca el artículo por nombre o código QR. Revisa talla, color, precio y existencias antes de editarlo. Si una prenda apartada se cambia, el inventario se actualiza al confirmar el intercambio; si el producto estaba archivado, no se reactiva automáticamente.";
+  }
+  if (/pdf|whatsapp|compartir|imagen|estado de cuenta/.test(q)) {
+    return "Abre el crédito o apartado correspondiente y selecciona la opción para compartir su estado de cuenta. En WhatsApp conviene enviar el PDF como documento, no como captura: así las clientas pueden ampliar textos y cantidades sin perder nitidez.";
   }
   if (/venta|ticket|caja|carrito|cambio/.test(q)) {
-    return "En Punto de venta agrega los productos al carrito, comprueba cantidades, total y forma de pago, y confirma el cobro. Para consultar cortes o movimientos de caja visita Caja. Si falta un producto o hay un importe inesperado, usa «Reportar problema» e indica dónde ocurrió.";
+    return "En Punto de venta agrega las prendas al carrito, revisa total y forma de pago y confirma el cobro. Para consultar movimientos o el cierre, entra a Caja. Si algo no coincide, registra el problema en la pestaña «Reportar» antes de modificar importes.";
   }
-  if (/pdf|whatsapp|compartir|imagen/.test(q)) {
-    return "Abre Créditos o Apartados, selecciona la cuenta y elige Compartir. Para que los importes se lean nítidamente, usa el PDF como documento en WhatsApp. Puedes revisarlo y ampliarlo antes de enviarlo.";
+  if (/reporte|estadistica|ventas del dia/.test(q)) {
+    return "En Reportes puedes consultar los movimientos y ventas según el periodo disponible. Verifica el rango de fechas y el tipo de reporte antes de imprimir o exportar. No puedo ver tus cifras en tiempo real desde este chat.";
   }
-  if (/error|fall|no funciona|problema|mejora|solicitud|cambiar/.test(q)) {
-    return "Puedo orientarte y registrar el problema o sugerencia. Abre «Reportar» dentro de Ayuda Scarlett, describe qué intentabas hacer, qué sucedió y en qué pantalla. El reporte quedará guardado para revisión de la administración; los cambios sensibles nunca se ejecutan sin autorización.";
+  if (/cliente|telefono|historial de compra/.test(q)) {
+    return "En Clientes puedes localizar a la persona y consultar su historial y datos registrados. Verifica que sea la clienta correcta antes de modificar información o registrar pagos.";
   }
-  return "Puedo ayudarte con productos, inventario, ventas, apartados, créditos, abonos, reportes y PDF. Escribe qué necesitas hacer o selecciona una pregunta frecuente. Para errores o propuestas usa la pestaña «Reportar»: quedarán registrados para que la administración les dé seguimiento. Esta es la guía integrada del POS.";
+  if (/error|falla|problema|mejora|solicitud|no funciona/.test(q)) {
+    return "Cuéntame qué pantalla falla y qué intentabas hacer. También puedes abrir la pestaña «Reportar», escribir el detalle y enviarlo al equipo de soporte. Registrar el reporte no cambia ventas, productos ni saldos.";
+  }
+  if (/hola|buenos dias|buenas tardes|buenas noches/.test(q)) {
+    return "¡Hola, Scarlett! Estoy aquí para ayudarte con apartados, créditos, ventas, productos y reportes. ¿Qué necesitas hacer hoy?";
+  }
+  return "Con gusto te ayudo. ¿La duda es sobre un apartado, crédito, abono, producto o venta? Dime qué intentas hacer y en qué pantalla estás. Si hay un error, también puedes enviarlo desde «Reportar».";
 }
 
 const INSTRUCTIONS = [
@@ -33,6 +57,8 @@ const INSTRUCTIONS = [
   "Responde siempre en español claro, cordial y breve; máximo 3 oraciones o 3 pasos. No repitas explicaciones innecesarias.",
   "Módulos: Punto de venta, Productos, Inventario, Apartados, Créditos, Clientes, Caja, Agenda, Reportes, Configuración.",
   "Créditos: cuenta activa global por clienta; los abonos reducen el saldo global; se puede compartir un estado de cuenta en PDF vectorial.",
+  "Apartados: para cambiar una prenda, abrir el folio activo o liquidado no entregado, pulsar Cambiar prenda, buscar la nueva y revisar saldo; pagos y anticipos históricos no se alteran.",
+  "Al confirmar un intercambio se devuelve stock de la prenda anterior y se reserva la nueva; si el nuevo total es menor a lo abonado, no se permite sin revisión.",
   "Apartados: prendas, anticipos, abonos y saldos. Antes de cobrar confirmar cliente, importe, fecha.",
   "Si no conoces un botón exacto, di que es una orientación y no inventes rutas o funciones.",
   "El sistema guarda errores y propuestas mediante la pestaña Reportar de Ayuda Scarlett.",
@@ -58,14 +84,14 @@ function normalize(question: string): string {
    .replace(/\s+/g," ").trim();
 }
 function hash(question: string) {
- return createHash("sha256").update("scarlett-help-v2|"+normalize(question),"utf8").digest("hex");
+ return createHash("sha256").update("scarlett-help-v3|"+normalize(question),"utf8").digest("hex");
 }
 function localHelpCandidate(question: string) {
  const q=normalize(question);
  // Respuestas sobre datos actuales, cifras, personas o ajustes no se deben reutilizar.
  if (/\d/.test(q) || /cliente|cuanto debe|mi saldo|importe exacto|folio|hoy|ayer|fecha exacta|pedido numero/.test(q)) return false;
  return /(como|donde|pasos|guia|ayuda|explica|para que sirve|que es|puedo|manera de|registrar|compartir)/.test(q)
-   && /(abono|credito|apartado|inventario|producto|venta|caja|pdf|ticket|whatsapp|qr|reporte)/.test(q);
+   && /(abono|credito|apartado|prenda|inventario|producto|venta|caja|pdf|ticket|whatsapp|qr|reporte)/.test(q);
 }
 function reusable(question:string) {
  const q=normalize(question);
@@ -80,18 +106,15 @@ export async function GET() {
  const supabase=await createClient();
  const {data:{user}}=await supabase.auth.getUser();
  if(!user) return NextResponse.json({error:"No autenticado"},{status:401});
- const [s,m,owner] = await Promise.all([
+ const [s,m] = await Promise.all([
   supabase.from("assistant_settings").select("ai_enabled,voice_enabled,reports_enabled").eq("id",1).maybeSingle(),
   supabase.from("assistant_chat_memory").select("id,question,answer,mode,updated_at")
    .eq("user_id",user.id).order("updated_at",{ascending:false}).limit(6),
-  supabase.rpc("is_scarlett_support_owner"),
  ]);
  return NextResponse.json({
   ai_available: Boolean(s.data?.ai_enabled && process.env.OPENAI_API_KEY),
   voice_enabled:s.data?.voice_enabled??true,
   reports_enabled:s.data?.reports_enabled??true,
-  show_support_settings: owner.data === true && !owner.error,
-  natural_voice_available: Boolean(s.data?.voice_enabled && process.env.OPENAI_API_KEY),
   recent:(m.data??[]).reverse().map(row=>({
    question:row.question,answer:row.answer,mode:row.mode,
   })),
