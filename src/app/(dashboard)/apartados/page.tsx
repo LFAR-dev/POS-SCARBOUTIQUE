@@ -14,8 +14,9 @@ export default async function ApartadosPage() {
           id, folio, customer_id, customer_name, customer_phone,
           subtotal, discount, total, deposit, paid, balance,
           due_date, status, notes, created_at,
-          layaway_items (product_name, variant_description, sku, quantity, unit_price),
-          layaway_payments (amount, method, created_at)
+          layaway_items (id, variant_id, product_name, variant_description, sku, quantity, unit_price, line_total, created_at),
+          layaway_payments (amount, method, created_at),
+          layaway_item_exchanges (id, old_product_name, new_product_name, quantity, old_unit_price, new_unit_price, reason, created_at)
         `)
         .order("created_at", { ascending: false })
         .limit(100),

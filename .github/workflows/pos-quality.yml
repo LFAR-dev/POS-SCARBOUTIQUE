@@ -25,3 +25,38 @@ jobs:
         run: npx tsc --noEmit
       - name: ESLint - Ayuda Scarlett
         run: npx eslint src/components/help-scarlett.tsx src/app/api/ayuda-scarlett/route.ts src/app/api/ayuda-scarlett/voz/route.ts
+      - name: ESLint - Cambio seguro de prendas
+        run: npx eslint "src/app/(dashboard)/apartados/layaway-exchange-modal.tsx" "src/app/(dashboard)/apartados/actions.ts"
+
+  layaway-exchange-sql:
+    name: Apartados — PostgreSQL aislado
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: testing
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Instalar cliente PostgreSQL
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Probar intercambio y conciliación sin datos reales
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/layaway_exchange_ci.sql
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: testing
+          PGDATABASE: postgres

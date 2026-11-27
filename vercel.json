@@ -4,5 +4,10 @@
       "path": "/api/cron/notifications",
       "schedule": "0 9 * * *"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "feat/apartados-cambio-prenda-seguro": false
+    }
+  }
 }
