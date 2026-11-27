@@ -1,17 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent } from "react";
-import Link from "next/link";
 import {
   BotMessageSquare, CheckCircle2, CircleHelp, FileWarning, Lightbulb,
-  Loader2, MessageCircleQuestion, Mic, MicOff, Send, Settings2,
+  Loader2, MessageCircleQuestion, Mic, MicOff, Send,
   Sparkles, Trash2, Volume2, VolumeX, X,
 } from "lucide-react";
 import { submitAssistantReport } from "@/app/(dashboard)/configuracion/ayuda/actions";
 
 type Message = { id: number; role: "assistant" | "user"; text: string; mode?: "guide" | "ai" | "memory" };
 type ReportKind = "issue" | "improvement" | "question";
-type Config = { ai_available: boolean; voice_enabled: boolean; reports_enabled: boolean; show_support_settings?: boolean; natural_voice_available?: boolean; recent?: Array<{question:string;answer:string;mode:"guide"|"ai"}> };
+type Config = { ai_available: boolean; voice_enabled: boolean; reports_enabled: boolean; recent?: Array<{question:string;answer:string;mode:"guide"|"ai"}> };
 const prompts = [
   "¿Cómo registro un abono?",
   "¿Cómo comparto un PDF?",
@@ -20,21 +19,27 @@ const prompts = [
 ];
 const greeting = "¡Hola, Scarlett! ¿En qué te puedo ayudar el día de hoy?";
 
-// Prioridad a voces mejoradas y a opciones femeninas en español. El navegador
-// no publica metadatos fiables de género ni calidad: la elección es estimada.
+// Selección automática y fija en el cliente: NO hay selector de voz ni API de pago.
+// La API de síntesis del navegador no expone el género real de cada voz. Priorizamos
+// motores naturales y nombres femeninos conocidos en iOS, macOS y Windows.
 function scoreSpanishVoice(voice: SpeechSynthesisVoice): number {
-  const name = voice.name.toLowerCase();
-  const lang = voice.lang.toLowerCase().replace("_","-");
-  let score = lang === "es-mx" ? 50 : lang.startsWith("es-") ? 22 : 8;
-  if (/natural|neural|enhanced|premium|mejorada|alta calidad/.test(name)) score += 85;
-  if (/paulina|m[oó]nica|luciana|dalia|ximena|sabina|marisol|luc[ií]a|elena|sofia|sofi[aá]|helena|carmen|valentina|paloma/.test(name)) score += 45;
-  if (/compact|comprimida|male|masculin/.test(name)) score -= 60;
-  if (voice.localService) score += 5;
+  const name = voice.name.toLocaleLowerCase("es-MX");
+  const lang = voice.lang.toLowerCase().replace("_", "-");
+  if (!/^es(?:-|$)/.test(lang)) return -10000;
+  let score = lang === "es-mx" ? 70 : lang === "es-us" ? 48 : lang === "es-es" ? 34 : 25;
+  if (/natural|neural|enhanced|premium|mejorada|alta calidad/.test(name)) score += 110;
+  if (/paulina|m[oó]nica|luciana|dalia|ximena|marisol|luc[ií]a|sof[ií]a|helena|paloma|sabina|valentina|carmen|elena|sara/.test(name)) score += 80;
+  if (/female|mujer|femenina/.test(name)) score += 30;
+  if (/compact|comprimida|basic|male|masculin|jorge|diego|carlos|pablo|juan|enrique/.test(name)) score -= 100;
+  if (voice.localService) score += 8;
   return score;
 }
 
-function voiceIdentifier(voice: SpeechSynthesisVoice): string {
-  return [voice.lang, voice.name, voice.voiceURI].join("::");
+function bestSpanishVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  return voices
+    .filter(voice => /^es(?:[-_]|$)/i.test(voice.lang))
+    .sort((a, b) => scoreSpanishVoice(b) - scoreSpanishVoice(a) ||
+      a.name.localeCompare(b.name, "es"))[0];
 }
 
 type SpeechRecognitionResultLike = ArrayLike<{ transcript: string }> & { isFinal?: boolean };
@@ -70,11 +75,7 @@ export function HelpScarlett() {
   const latestId = useRef(0);
   const recognition = useRef<SpeechRecognitionRuntime | null>(null);
   const [micSupported, setMicSupported] = useState(false);
-  // Solo voces locales del navegador: sin API, sin tokens y sin cobros.
-  const [spanishVoices, setSpanishVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [chosenVoice, setChosenVoice] = useState("auto");
-  const [voiceRate, setVoiceRate] = useState("0.94");
-  const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
+  const bestVoiceRef = useRef<SpeechSynthesisVoice | null>(null);
   const [dockBottom, setDockBottom] = useState(112);
   const drag = useRef<{ pointerId:number; startY:number; startBottom:number; moved:boolean } | null>(null);
   const ignoreClickAfterDrag = useRef(false);
@@ -99,35 +100,19 @@ export function HelpScarlett() {
   }, []);
 
   useEffect(() => {
-    // Algunas voces de iOS/Android se cargan después del primer render.
-    // Consultarlas de nuevo en voiceschanged permite seleccionar las
-    // versiones de mayor calidad disponibles en el dispositivo.
+    // Safari, Chrome y Android pueden entregar las voces de forma tardía.
+    // Mantener la preferida en una referencia evita controles y renders extra.
     if (!("speechSynthesis" in window)) return;
     const synthesis = window.speechSynthesis;
-    const update = () => {
-      const voices = synthesis.getVoices()
-        .filter(voice => /^es(?:[-_]|$)/i.test(voice.lang))
-        .sort((a, b) => scoreSpanishVoice(b) - scoreSpanishVoice(a) ||
-          a.name.localeCompare(b.name, "es"));
-      setSpanishVoices(voices);
+    const refresh = () => {
+      bestVoiceRef.current = bestSpanishVoice(synthesis.getVoices()) ?? null;
     };
-    const frame = window.requestAnimationFrame(() => {
-      update();
-      try {
-        const savedVoice = window.localStorage.getItem("scarlett-help-local-voice");
-        const savedRate = window.localStorage.getItem("scarlett-help-local-rate");
-        if (savedVoice) setChosenVoice(savedVoice);
-        if (savedRate && ["0.88","0.94","1","1.06"].includes(savedRate)) {
-          setVoiceRate(savedRate);
-        }
-      } catch { /* La voz funciona aunque el almacenamiento esté bloqueado. */ }
-    });
-    synthesis.addEventListener("voiceschanged", update);
-    const retry = window.setTimeout(update, 850);
+    refresh();
+    synthesis.addEventListener("voiceschanged", refresh);
+    const retry = window.setTimeout(refresh, 850);
     return () => {
-      window.cancelAnimationFrame(frame);
       window.clearTimeout(retry);
-      synthesis.removeEventListener("voiceschanged", update);
+      synthesis.removeEventListener("voiceschanged", refresh);
     };
   }, []);
 
@@ -170,61 +155,40 @@ export function HelpScarlett() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, sending]);
 
-  function chooseSpanishVoice(): SpeechSynthesisVoice | undefined {
-    if (!("speechSynthesis" in window)) return undefined;
-    const voices = window.speechSynthesis.getVoices()
-      .filter(voice => /^es(?:[-_]|$)/i.test(voice.lang));
-    if (chosenVoice !== "auto") {
-      const selected = voices.find(voice => voiceIdentifier(voice) === chosenVoice);
-      if (selected) return selected;
-    }
-    return voices.sort((a,b) => scoreSpanishVoice(b) - scoreSpanishVoice(a))[0];
-  }
-
   function say(text: string) {
     if (!("speechSynthesis" in window) || !config.voice_enabled) return;
-    window.speechSynthesis.cancel();
-    const readableText = text.replace(/✨/g, "")
-      .replace(/\*\*/g, "")
-      .replace(/(^|\s)•\s/g, "$1")
+    const synthesis = window.speechSynthesis;
+    synthesis.cancel();
+    const readableText = text
+      .replace(/✨|🤖|✅|⚠️/g, "")
+      .replace(/\*\*|__/g, "")
+      .replace(/^#+\s*/gm, "")
+      .replace(/(^|\s)[•*-]\s/g, "$1")
       .replace(/\bPOS\b/gi, "punto de venta")
+      .replace(/\bPDF\b/gi, "pe de efe")
+      .replace(/\bQR\b/gi, "código cu erre")
+      .replace(/\$(\d[\d,.]*)/g, "$1 pesos")
       .replace(/https?:\/\/\S+/g, "un enlace")
       .replace(/\s*\n+\s*/g, ". ")
-      .slice(0, 1500);
+      .replace(/\s{2,}/g, " ")
+      .slice(0, 1300);
     const utterance = new SpeechSynthesisUtterance(readableText);
-    utterance.lang = "es-MX";
-    utterance.rate = Number(voiceRate);
-    utterance.pitch = 1.02;
+    const spanishVoice = bestSpanishVoice(synthesis.getVoices()) ?? bestVoiceRef.current ?? undefined;
+    utterance.lang = spanishVoice?.lang ?? "es-MX";
+    utterance.voice = spanishVoice ?? null;
+    utterance.rate = 0.94;
+    utterance.pitch = 1.03;
     utterance.volume = 1;
-    const natural = chooseSpanishVoice();
-    if (natural) {
-      utterance.voice = natural;
-      utterance.lang = natural.lang;
-    }
     utterance.onend = () => setSpeaking(false);
     utterance.onerror = () => setSpeaking(false);
     setSpeaking(true);
-    // Directamente dentro de la interacción: evita bloqueos en Safari.
-    window.speechSynthesis.speak(utterance);
+    // Se ejecuta dentro del toque para que Safari permita reproducción.
+    synthesis.speak(utterance);
   }
 
   function stopNaturalAudio() {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setSpeaking(false);
-  }
-
-  function selectVoice(value: string) {
-    stopNaturalAudio();
-    setChosenVoice(value);
-    try { window.localStorage.setItem("scarlett-help-local-voice", value); }
-    catch { /* En navegación privada puede no estar disponible. */ }
-  }
-
-  function selectRate(value: string) {
-    stopNaturalAudio();
-    setVoiceRate(value);
-    try { window.localStorage.setItem("scarlett-help-local-rate", value); }
-    catch { /* Sin persistencia, la elección funciona durante la sesión. */ }
   }
 
   function handleDockPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
@@ -427,13 +391,6 @@ export function HelpScarlett() {
                   <p className="text-[11px] text-[#82786E]">{config.ai_available ? "Asistente inteligente disponible" : "Guía del sistema y soporte"}</p>
                 </div>
               </div>
-              {config.show_support_settings && (
-                <Link href="/configuracion/ayuda" onClick={() => setOpen(false)}
-                  title="Panel técnico de Ayuda Scarlett" aria-label="Panel técnico de Ayuda Scarlett"
-                  className="rounded-lg p-2 text-[#8C7049] hover:bg-[#F0EBE3]">
-                  <Settings2 className="h-5 w-5" />
-                </Link>
-              )}
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-[#F0EBE3]/60 p-1">
               <button type="button" onClick={() => { setTab("chat"); setError(""); }}
@@ -525,57 +482,6 @@ export function HelpScarlett() {
                   </p>
                 )}
                 {config.voice_enabled && typeof window !== "undefined" && "speechSynthesis" in window && (
-                  <div className="mt-2">
-                    <button type="button" onClick={() => setVoiceOptionsOpen(o => !o)}
-                      aria-expanded={voiceOptionsOpen}
-                      aria-controls="scarlett-voice-options"
-                      className="inline-flex min-h-8 items-center gap-1.5 text-[11px] font-semibold text-[#8C7049]">
-                      <Volume2 className="h-3.5 w-3.5" />
-                      {voiceOptionsOpen ? "Ocultar opciones de voz" : "Cambiar voz · Gratis"}
-                    </button>
-                    {voiceOptionsOpen && (
-                      <div id="scarlett-voice-options"
-                        className="mt-1 space-y-2 rounded-xl border border-[#E8DFD3] bg-[#FAF8F5] p-3">
-                        <label htmlFor="scarlett-voice-select" className="block text-[11px] font-semibold text-[#655B51]">
-                          Voz en español
-                        </label>
-                        <select id="scarlett-voice-select"
-                          value={spanishVoices.some(voice => voiceIdentifier(voice) === chosenVoice) ? chosenVoice : "auto"}
-                          onChange={event => selectVoice(event.target.value)}
-                          className="h-10 w-full min-w-0 rounded-lg border border-[#D9CCB8] bg-white px-2 text-xs text-[#292725]">
-                          <option value="auto">Automática · mejor voz disponible</option>
-                          {spanishVoices.map(voice => (
-                            <option key={voiceIdentifier(voice)} value={voiceIdentifier(voice)}>
-                              {voice.name} ({voice.lang}){/(natural|neural|enhanced|premium)/i.test(voice.name) ? " · Mejorada" : ""}
-                            </option>
-                          ))}
-                        </select>
-                        <div className="flex flex-wrap items-end gap-2">
-                          <label htmlFor="scarlett-voice-rate" className="flex min-w-0 flex-1 flex-col gap-1 text-[11px] font-semibold text-[#655B51]">
-                            Ritmo
-                            <select id="scarlett-voice-rate" value={voiceRate}
-                              onChange={event => selectRate(event.target.value)}
-                              className="h-10 w-full rounded-lg border border-[#D9CCB8] bg-white px-2 text-xs text-[#292725]">
-                              <option value="0.88">Suave</option>
-                              <option value="0.94">Amigable (recomendado)</option>
-                              <option value="1">Normal</option>
-                              <option value="1.06">Ágil</option>
-                            </select>
-                          </label>
-                          <button type="button" onClick={() => say(greeting)}
-                            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#B69A67] px-3 text-[11px] font-semibold text-white">
-                            <Volume2 className="h-4 w-4" /> Probar
-                          </button>
-                        </div>
-                        <p className="text-[10px] leading-relaxed text-[#82786E]">
-                          Sin pagos ni tokens. Las voces disponibles dependen del iPhone, Mac o Android.
-                          Si hay pocas opciones, instala una voz mejorada en la configuración de voz del dispositivo.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-                {config.voice_enabled && typeof window !== "undefined" && "speechSynthesis" in window && (
                   <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#82786E]">
                     <label className="flex items-center gap-1.5">
                       <input type="checkbox" checked={autoRead} onChange={e=>setAutoRead(e.target.checked)}
@@ -631,10 +537,10 @@ export function HelpScarlett() {
                 {reportPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 Enviar reporte
               </button>
-              {!config.reports_enabled && <p className="text-xs text-[#82786E]">Los reportes están desactivados desde Configuración.</p>}
+              {!config.reports_enabled && <p className="text-xs text-[#82786E]">Los reportes están desactivados temporalmente.</p>}
               <p className="text-center text-[11px] text-[#82786E]">
                 <CircleHelp className="mr-1 inline h-3.5 w-3.5" />
-                La administración revisará los reportes en Configuración → Ayuda Scarlett.
+                Los reportes se guardan para revisión por el equipo de soporte.
               </p>
             </div>
           )}
