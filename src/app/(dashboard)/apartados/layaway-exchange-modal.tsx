@@ -42,13 +42,14 @@ type Props = {
   layaway: Layaway;
   variants: Variant[];
   onClose: () => void;
+  onSuccess?: () => void;
 };
 
 const money = (value: number) => new Intl.NumberFormat("es-MX", {
   style: "currency", currency: "MXN",
 }).format(Number(value) || 0);
 
-export function LayawayExchangeModal({ layaway, variants, onClose }: Props) {
+export function LayawayExchangeModal({ layaway, variants, onClose, onSuccess }: Props) {
   const router = useRouter();
   const [oldItemId, setOldItemId] = useState(layaway.layaway_items.find(it => it.variant_id)?.id || "");
   const [newVariantId, setNewVariantId] = useState("");
@@ -123,6 +124,7 @@ export function LayawayExchangeModal({ layaway, variants, onClose }: Props) {
           return;
         }
         router.refresh();
+        onSuccess?.();
         onClose();
       } catch {
         // Reutilizar la misma clave si se pierde conexión evita ejecutar 2
