@@ -7,15 +7,22 @@ import {
   Sparkles, Trash2, Volume2, VolumeX, X,
 } from "lucide-react";
 import { submitAssistantReport } from "@/app/(dashboard)/configuracion/ayuda/actions";
+import { AssistantLayawayExchange } from "@/components/assistant-layaway-exchange";
 
-type Message = { id: number; role: "assistant" | "user"; text: string; mode?: "guide" | "ai" | "memory" };
+type Message = {
+  id: number;
+  role: "assistant" | "user";
+  text: string;
+  mode?: "guide" | "ai" | "memory";
+  action?: "prepare_layaway_exchange";
+};
 type ReportKind = "issue" | "improvement" | "question";
 type Config = { ai_available: boolean; voice_enabled: boolean; reports_enabled: boolean; recent?: Array<{question:string;answer:string;mode:"guide"|"ai"}> };
 const prompts = [
   "¿Cómo registro un abono?",
   "¿Cómo comparto un PDF?",
   "¿Cómo agrego productos?",
-  "¿Cómo reviso el inventario?",
+  "Quiero cambiar una prenda de un apartado",
 ];
 const greeting = "¡Hola, Scarlett! ¿En qué te puedo ayudar el día de hoy?";
 
@@ -57,6 +64,7 @@ type SpeechRecognitionConstructor = new () => SpeechRecognitionRuntime;
 
 export function HelpScarlett() {
   const [open, setOpen] = useState(false);
+  const [exchangeFlow, setExchangeFlow] = useState(false);
   const [tab, setTab] = useState<"chat" | "report">("chat");
   const [config, setConfig] = useState<Config>({ ai_available:false, voice_enabled:true, reports_enabled:true });
   const [messages, setMessages] = useState<Message[]>([{id:0,role:"assistant",text:greeting,mode:"guide"}]);
@@ -312,9 +320,13 @@ export function HelpScarlett() {
         headers: {"Content-Type":"application/json"},
         body: JSON.stringify({message: question}),
       });
-      const result = await r.json() as { reply?: string; notice?: string; error?: string; mode?: "guide" | "ai" | "memory" };
+      const result = await r.json() as { reply?: string; notice?: string; error?: string; mode?: "guide" | "ai" | "memory"; action?: "prepare_layaway_exchange" };
       if (!r.ok || !result.reply) throw new Error(result.error || "No se pudo obtener respuesta.");
-      setMessages(old => [...old,{id:++latestId.current,role:"assistant",text:result.reply!,mode:result.mode}]);
+      setMessages(old => [...old,{
+        id:++latestId.current,role:"assistant",text:result.reply!,
+        mode:result.mode,
+        action:result.action === "prepare_layaway_exchange" ? result.action : undefined,
+      }]);
       if (result.notice) setError(result.notice);
       if (autoRead) say(result.reply);
     } catch (cause) {
@@ -425,6 +437,12 @@ export function HelpScarlett() {
                       (m.role === "user" ? "rounded-br-sm bg-[#B69A67] text-white" :
                         "rounded-bl-sm border border-[#E8DFD3] bg-[#F8F6F2] text-[#292725]")}>
                       {m.text}
+                      {m.role === "assistant" && m.action === "prepare_layaway_exchange" && (
+                        <button type="button" onClick={() => setExchangeFlow(true)}
+                          className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#B69A67] px-3 text-xs font-semibold text-white hover:bg-[#A88A5A]">
+                          Elegir apartado y revisar cambio
+                        </button>
+                      )}
                       {m.role === "assistant" && m.mode === "memory" && (
                         <div className="mt-2 flex items-center gap-1 text-[10px] font-medium text-[#8C7049]">
                           <CheckCircle2 className="h-3 w-3" /> Respuesta recordada · sin consumo de IA
@@ -545,6 +563,19 @@ export function HelpScarlett() {
             </div>
           )}
         </section>
+      )}
+      {exchangeFlow && (
+        <AssistantLayawayExchange
+          onClose={() => setExchangeFlow(false)}
+          onCompleted={() => {
+            setExchangeFlow(false);
+            setMessages(old => [...old,{
+              id:++latestId.current,role:"assistant",
+              text:"Cambio de prenda confirmado. El inventario y el saldo se actualizaron; el anticipo y los abonos se conservaron. Puedes revisar el folio en Apartados.",
+              mode:"guide",
+            }]);
+          }}
+        />
       )}
     </>
   );

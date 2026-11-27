@@ -42,13 +42,14 @@ type Props = {
   layaway: Layaway;
   variants: Variant[];
   onClose: () => void;
+  onSuccess?: () => void;
 };
 
 const money = (value: number) => new Intl.NumberFormat("es-MX", {
   style: "currency", currency: "MXN",
 }).format(Number(value) || 0);
 
-export function LayawayExchangeModal({ layaway, variants, onClose }: Props) {
+export function LayawayExchangeModal({ layaway, variants, onClose, onSuccess }: Props) {
   const router = useRouter();
   const [oldItemId, setOldItemId] = useState(layaway.layaway_items.find(it => it.variant_id)?.id || "");
   const [newVariantId, setNewVariantId] = useState("");
@@ -123,6 +124,7 @@ export function LayawayExchangeModal({ layaway, variants, onClose }: Props) {
           return;
         }
         router.refresh();
+        onSuccess?.();
         onClose();
       } catch {
         // Reutilizar la misma clave si se pierde conexión evita ejecutar 2
@@ -133,7 +135,7 @@ export function LayawayExchangeModal({ layaway, variants, onClose }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[#292725]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+    <div className="fixed inset-0 z-[120] flex items-end justify-center bg-[#292725]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onClick={onClose}>
       <section role="dialog" aria-modal="true" aria-label="Cambiar prenda de un apartado"
         onClick={event => event.stopPropagation()}
